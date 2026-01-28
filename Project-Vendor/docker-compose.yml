@@ -1,0 +1,36 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: vendor_assessment_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vendor_assessment_network
+
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    container_name: vendor_assessment_zap
+    ports:
+      - "8080:8080"
+    command: zap.sh -daemon -host 0.0.0.0 -port 8080 -config api.disablekey=true -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true
+    restart: unless-stopped
+    networks:
+      - vendor_assessment_network
+
+volumes:
+  redis_data:
+    driver: local
+
+networks:
+  vendor_assessment_network:
+    driver: bridge
+

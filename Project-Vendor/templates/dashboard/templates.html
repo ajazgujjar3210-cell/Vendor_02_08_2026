@@ -1,0 +1,1177 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Question Templates - CXOC - Vendor Assessment{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="templatesPage()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">Question Templates</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Create and manage reusable question templates</p>
+        </div>
+        <div class="flex items-center space-x-3">
+            <button x-show="userRole !== 'view_only'"
+                    @click="showAIGenerateModal = true" 
+                    class="px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold rounded-lg shadow-lg hover:from-purple-700 hover:to-pink-700 transition-all duration-200 flex items-center">
+                <i class="fas fa-robot mr-2"></i>
+                Generate with AI
+            </button>
+            <button x-show="userRole !== 'view_only'"
+                    @click="showCreateModal = true" 
+                    class="px-6 py-3 bg-gradient-to-r from-blue-900 to-purple-600 text-white font-semibold rounded-lg shadow-lg hover:from-blue-800 hover:to-purple-700 transition-all duration-200 flex items-center">
+                <i class="fas fa-plus mr-2"></i>
+                Create Template
+            </button>
+        </div>
+    </div>
+
+    <!-- Templates Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <template x-for="template in templates" :key="template.id">
+            <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300"
+                 :class="template.generation_status === 'generating' ? 'ring-2 ring-blue-500' : ''">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="flex-1">
+                        <div class="flex items-center space-x-2 mb-1">
+                            <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" x-text="template.name"></h3>
+                            <!-- Generating Indicator -->
+                            <span x-show="template.generation_status === 'generating'" 
+                                  class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
+                                <i class="fas fa-spinner fa-spin mr-1"></i>
+                                Generating
+                            </span>
+                        </div>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-2" x-text="template.description || 'No description'"></p>
+                        <!-- Progress Bar for Generating -->
+                        <div x-show="template.generation_status === 'generating'" class="mb-2">
+                            <div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-2">
+                                <div class="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                                     :style="'width: ' + (template.generation_progress || 0) + '%'"></div>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" x-text="(template.generation_progress || 0) + '% - ' + (template.generation_message || 'Generating...')"></p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="px-2 py-1 rounded text-xs font-semibold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400" x-text="template.category"></span>
+                            <span x-show="template.framework" class="px-2 py-1 rounded text-xs font-semibold bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400" x-text="template.framework"></span>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <button x-show="userRole !== 'view_only' && template.generation_status !== 'generating'"
+                                @click="editTemplate(template)" 
+                                class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button x-show="userRole !== 'view_only' && template.generation_status !== 'generating'"
+                                @click="deleteTemplate(template.id)" 
+                                class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-4 border-t border-gray-200 dark:border-slate-600">
+                    <div class="text-sm text-slate-600 dark:text-slate-400">
+                        <i class="fas fa-question-circle mr-1"></i>
+                        <span x-show="template.generation_status !== 'generating'" x-text="template.question_count + ' questions'"></span>
+                        <span x-show="template.generation_status === 'generating'" class="text-blue-600 dark:text-blue-400">
+                            <i class="fas fa-spinner fa-spin mr-1"></i>
+                            Generating questions...
+                        </span>
+                    </div>
+                    <button x-show="template.generation_status !== 'generating'"
+                            @click="viewTemplate(template.id)" 
+                            class="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300">
+                        View Details <i class="fas fa-arrow-right ml-1"></i>
+                    </button>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Empty State -->
+    <div x-show="templates.length === 0 && !loading" class="text-center py-12 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700">
+        <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-file-alt text-slate-400 dark:text-slate-500 text-2xl"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No templates found</h3>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">Create your first question template to get started</p>
+        <button @click="showCreateModal = true" 
+                class="px-6 py-3 bg-gradient-to-r from-blue-900 to-purple-600 text-white font-semibold rounded-lg shadow-lg hover:from-blue-800 hover:to-purple-700 transition-all duration-200">
+            Create Template
+        </button>
+    </div>
+
+    <!-- Create/Edit Template Modal -->
+    <div x-show="showCreateModal || showEditModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+         @click.self="closeModal()">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                        <span x-show="showCreateModal">Create Question Template</span>
+                        <span x-show="showEditModal">Edit Question Template</span>
+                    </h2>
+                    <button @click="closeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="saveTemplate()" class="p-6 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Template Name *</label>
+                        <input type="text" x-model="templateForm.name" required
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Framework</label>
+                        <select x-model="templateForm.framework"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="">Select Framework</option>
+                            <option value="sbp">SBP Framework</option>
+                            <option value="iso27001">ISO 27001</option>
+                            <option value="iso27036_3">ISO 27036-3</option>
+                            <option value="nist800_53">NIST 800-53</option>
+                            <option value="nist800_171">NIST 800-171</option>
+                            <option value="gdpr">GDPR</option>
+                            <option value="pdpa">PDPA</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Scope</label>
+                        <select x-model="templateForm.scope"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="organization">Organization</option>
+                            <option value="global">Global</option>
+                        </select>
+                    </div>
+
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Description</label>
+                        <textarea x-model="templateForm.description" rows="3"
+                                  class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100"></textarea>
+                    </div>
+                </div>
+
+                <!-- Questions Section -->
+                <div class="border-t border-gray-200 dark:border-slate-700 pt-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100">Questions</h3>
+                        <button type="button" @click="addQuestion()" 
+                                class="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-900 to-purple-600 rounded-lg hover:from-blue-800 hover:to-purple-700">
+                            <i class="fas fa-plus mr-2"></i>Add Question
+                        </button>
+                    </div>
+
+                    <div class="space-y-4">
+                        <template x-for="(question, index) in templateForm.questions" :key="index">
+                            <div class="bg-gray-50 dark:bg-slate-700 rounded-lg p-4 border border-gray-200 dark:border-slate-600">
+                                <div class="flex items-start justify-between mb-4">
+                                    <span class="text-sm font-medium text-slate-600 dark:text-slate-400">Question <span x-text="index + 1"></span></span>
+                                    <button type="button" @click="removeQuestion(index)" 
+                                            class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Question Text *</label>
+                                        <textarea x-model="question.question_text" required rows="2"
+                                                  class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100"></textarea>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Question Type *</label>
+                                        <select x-model="question.question_type" required
+                                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                            <option value="yes_no">Yes/No</option>
+                                            <option value="yes_no_partial">Yes/No/Partial</option>
+                                            <option value="multi_select">Multi-select</option>
+                                            <option value="file_upload">File Upload</option>
+                                            <option value="evidence_based">Evidence-based</option>
+                                        </select>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Domain</label>
+                                            <input type="text" x-model="question.domain" placeholder="Enter domain"
+                                                   class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Control</label>
+                                            <input type="text" x-model="question.control" placeholder="Enter control"
+                                                   class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-4">
+                                    <div>
+                                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Weightage *</label>
+                                            <select x-model="question.weightage" required
+                                                    class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                                <option value="0.5">0.5 - Low</option>
+                                                <option value="1.0">1.0 - Medium</option>
+                                                <option value="1.5">1.5 - High</option>
+                                                <option value="2.0">2.0 - Critical</option>
+                                            </select>
+                                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Determines the impact on risk score calculation</p>
+                                    </div>
+                                    <div class="flex items-center">
+                                        <input type="checkbox" x-model="question.is_required" 
+                                               class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                                        <label class="ml-2 text-sm text-slate-700 dark:text-slate-300">Required</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div x-show="templateForm.questions.length === 0" class="text-center py-8 text-slate-500 dark:text-slate-400">
+                        No questions added yet. Click "Add Question" to get started.
+                    </div>
+                </div>
+
+                <div x-show="formError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="formError"></p>
+                </div>
+
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="closeModal()" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving || templateForm.questions.length === 0"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-900 to-purple-600 rounded-lg hover:from-blue-800 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span x-show="!saving">Save Template</span>
+                        <span x-show="saving">Saving...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Template Details Modal -->
+    <div x-show="showDetailsModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+         @click.self="closeModal()">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                        Template Details
+                    </h2>
+                    <button @click="closeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Use x-if to prevent Alpine from evaluating expressions when templateDetails is null -->
+            <template x-if="templateDetails && templateDetails !== null">
+                <div class="p-6 space-y-6">
+                <!-- Template Info -->
+                <div>
+                    <h3 class="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2" x-text="templateDetails?.name || ''"></h3>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mb-4" x-text="templateDetails?.description || 'No description'"></p>
+                    <div class="flex items-center space-x-3">
+                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400" x-text="templateDetails?.category || ''"></span>
+                        <span x-show="templateDetails?.framework" class="px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400" x-text="templateDetails?.framework || ''"></span>
+                        <span class="px-3 py-1 rounded-full text-xs font-semibold" 
+                              :class="templateDetails?.is_active ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-400'"
+                              x-text="templateDetails?.is_active ? 'Active' : 'Inactive'"></span>
+                    </div>
+                </div>
+
+                <!-- Questions Section -->
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h4 class="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                            Questions (<span x-text="(templateDetails?.questions?.length || 0)"></span>)
+                        </h4>
+                    </div>
+
+                    <div x-show="!(templateDetails?.questions?.length > 0)" 
+                         class="text-center py-8 text-slate-500 dark:text-slate-400">
+                        No questions in this template.
+                    </div>
+
+                    <div x-show="templateDetails?.questions?.length > 0" 
+                         class="space-y-4">
+                        <template x-for="(question, index) in (templateDetails?.questions || [])" :key="question.id">
+                            <div class="bg-gray-50 dark:bg-slate-700 rounded-lg p-4 border border-gray-200 dark:border-slate-600">
+                                <div class="flex items-start justify-between mb-2">
+                                    <div class="flex-1">
+                                        <div class="flex items-center space-x-2 mb-2">
+                                            <span class="text-sm font-medium text-slate-600 dark:text-slate-400">Question <span x-text="index + 1"></span></span>
+                                            <span x-show="question.is_required" class="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400">Required</span>
+                                        </div>
+                                        <p class="text-base font-medium text-slate-900 dark:text-slate-100 mb-2" x-text="question.question_text"></p>
+                                    </div>
+                                </div>
+                                
+                                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+                                    <div>
+                                        <span class="text-xs text-slate-500 dark:text-slate-400">Type:</span>
+                                        <p class="text-sm font-medium text-slate-700 dark:text-slate-300" x-text="question.question_type"></p>
+                                    </div>
+                                    <div>
+                                        <span class="text-xs text-slate-500 dark:text-slate-400">Weightage:</span>
+                                        <p class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                                            <span x-text="question.weightage"></span>
+                                            <span class="text-xs text-slate-500 dark:text-slate-400 ml-1" x-text="question.weightage_display ? '(' + question.weightage_display + ')' : ''"></span>
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <span class="text-xs text-slate-500 dark:text-slate-400">Order:</span>
+                                        <p class="text-sm font-medium text-slate-700 dark:text-slate-300" x-text="question.order"></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+                </div>
+            </template>
+            
+            <!-- Loading state when templateDetails is null -->
+            <div x-show="!templateDetails || templateDetails === null" class="p-6 space-y-6">
+                <div class="text-center py-12">
+                    <i class="fas fa-spinner fa-spin text-4xl text-slate-400 mb-4"></i>
+                    <p class="text-slate-600 dark:text-slate-400">Loading template details...</p>
+                </div>
+            </div>
+
+            <div class="p-6 border-t border-gray-200 dark:border-slate-700 flex items-center justify-end">
+                <button @click="closeModal()" 
+                        class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Template Generation Modal -->
+    <div x-show="showAIGenerateModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+         @click.self="closeAIModal()">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                        <i class="fas fa-robot mr-2 text-purple-600"></i>
+                        Generate Template with AI
+                    </h2>
+                    <button @click="closeAIModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="generateAITemplate()" class="p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Template Name *</label>
+                    <input type="text" x-model="aiForm.template_name" required
+                           placeholder="Enter template name (e.g., ISO 27001 Security Assessment)"
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Name for the generated template</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Vendor *</label>
+                        <select x-model="aiForm.vendor_id" required
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="">Select Vendor</option>
+                            <template x-for="vendor in vendors" :key="vendor.id">
+                                <option :value="vendor.id" x-text="vendor.company_name"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Framework</label>
+                        <select x-model="aiForm.framework"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="">Select Framework</option>
+                            <option value="sbp">SBP Framework</option>
+                            <option value="iso27001">ISO 27001</option>
+                            <option value="iso27036_3">ISO 27036-3</option>
+                            <option value="nist800_53">NIST 800-53</option>
+                            <option value="nist800_171">NIST 800-171</option>
+                            <option value="gdpr">GDPR</option>
+                            <option value="pdpa">PDPA</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Category</label>
+                        <select x-model="aiForm.category"
+                                @change="loadQuestionFilters()"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="custom">Custom</option>
+                            <option value="civil">Civil</option>
+                            <option value="information_security">Information Security</option>
+                            <option value="finance">Finance</option>
+                            <option value="hr">HR</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Domain (Optional)</label>
+                        <select x-model="aiForm.domain"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="">All Domains</option>
+                            <template x-for="domain in questionFilterOptions.domains" :key="domain">
+                                <option :value="domain" x-text="domain"></option>
+                            </template>
+                        </select>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Filter questions by domain</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Control (Optional)</label>
+                        <select x-model="aiForm.control"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="">All Controls</option>
+                            <template x-for="control in questionFilterOptions.controls" :key="control">
+                                <option :value="control" x-text="control"></option>
+                            </template>
+                        </select>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Filter questions by control</p>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Additional Context (Optional)</label>
+                    <textarea x-model="aiForm.additional_context" rows="3" placeholder="Provide any additional context or requirements for the template..."
+                              class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100"></textarea>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Help the AI understand specific requirements or focus areas</p>
+                </div>
+
+                <div x-show="aiFormError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="aiFormError"></p>
+                </div>
+
+                <div x-show="aiGenerating" class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                    <div class="flex items-center">
+                        <i class="fas fa-spinner fa-spin text-blue-600 dark:text-blue-400 mr-3"></i>
+                        <p class="text-sm text-blue-800 dark:text-blue-400">Generating template with AI... This may take 30-60 seconds.</p>
+                    </div>
+                </div>
+
+                <!-- Generated Template Preview -->
+                <div x-show="generatedTemplate && !aiGenerating" class="border-t border-gray-200 dark:border-slate-700 pt-6">
+                    <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-4">Generated Template Preview</h3>
+                    <div class="bg-gray-50 dark:bg-slate-700 rounded-lg p-4 mb-4">
+                        <h4 class="font-semibold text-slate-900 dark:text-slate-100 mb-2" x-text="generatedTemplate?.name || ''"></h4>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3" x-text="generatedTemplate?.description || 'No description'"></p>
+                        <p class="text-sm text-slate-600 dark:text-slate-400">
+                            <span class="font-medium">Questions:</span> <span x-text="(generatedTemplate?.questions?.length || 0)"></span>
+                        </p>
+                    </div>
+
+                    <div class="space-y-2 max-h-64 overflow-y-auto mb-4">
+                        <template x-for="(question, index) in (generatedTemplate?.questions || [])" :key="index">
+                            <div class="bg-white dark:bg-slate-800 rounded p-3 border border-gray-200 dark:border-slate-600">
+                                <p class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="(index + 1) + '. ' + question.question_text"></p>
+                                <div class="flex items-center space-x-3 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                                    <span x-text="'Type: ' + question.question_type"></span>
+                                    <span x-text="'Weightage: ' + question.weightage"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="closeAIModal()" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="aiGenerating || !aiForm.vendor_id || !aiForm.template_name"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-purple-600 to-pink-600 rounded-lg hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span x-show="!aiGenerating">Generate Template</span>
+                        <span x-show="aiGenerating">Generating...</span>
+                    </button>
+                    <button x-show="generatedTemplate && !aiGenerating"
+                            type="button"
+                            @click="saveGeneratedTemplate()"
+                            :disabled="savingAITemplate"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-900 to-purple-600 rounded-lg hover:from-blue-800 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span x-show="!savingAITemplate">Save Template</span>
+                        <span x-show="savingAITemplate">Saving...</span>
+                    </button>
+                    <button x-show="generatedTemplate && !aiGenerating"
+                            type="button"
+                            @click="editGeneratedTemplate()"
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Edit Template
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function templatesPage() {
+    return {
+        loading: false,
+        templates: [],
+        showCreateModal: false,
+        showEditModal: false,
+        showDetailsModal: false,
+        showAIGenerateModal: false,
+        saving: false,
+        formError: '',
+        selectedTemplate: null,
+        templateDetails: { questions: [] },  // Initialize with empty questions array to prevent null errors - NEVER set to null
+        templateForm: {
+            name: '',
+            description: '',
+            category: '',
+            framework: '',
+            scope: 'organization',
+            is_active: true,
+            questions: []
+        },
+        // AI Generation state
+        vendors: [],
+        questionFilterOptions: {
+            domains: [],
+            controls: [],
+            categories: [],
+            frameworks: []
+        },
+        aiGenerating: false,
+        savingAITemplate: false,
+        aiFormError: '',
+        generatedTemplate: null,
+        aiForm: {
+            template_name: '',
+            vendor_id: '',
+            framework: '',
+            category: 'custom',
+            domain: '',
+            control: '',
+            additional_context: ''
+        },
+
+        async init() {
+            await this.loadTemplates();
+            await this.loadVendors();
+            await this.loadQuestionFilters();
+        },
+
+        async loadTemplates() {
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/question-templates/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.templates = data.results || [];
+                    
+                    // Check for generating templates and start polling
+                    const generatingTemplates = this.templates.filter(t => t.generation_status === 'generating' && t.generation_task_id);
+                    generatingTemplates.forEach(template => {
+                        // Initialize progress fields
+                        if (!template.generation_progress) {
+                            template.generation_progress = 0;
+                            template.generation_message = 'Starting...';
+                        }
+                        this.pollTemplateProgress(template.id, template.generation_task_id);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading templates:', error);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async saveTemplate() {
+            this.saving = true;
+            this.formError = '';
+
+            if (this.templateForm.questions.length === 0) {
+                this.formError = 'Please add at least one question';
+                this.saving = false;
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const url = this.showEditModal 
+                    ? `/api/question-templates/${this.selectedTemplate.id}/`
+                    : '/api/question-templates/';
+                
+                const method = this.showEditModal ? 'PUT' : 'POST';
+                
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(this.templateForm)
+                });
+
+                if (response.ok) {
+                    this.closeModal();
+                    await this.loadTemplates();
+                } else {
+                    const data = await response.json();
+                    this.formError = data.error || data.detail || 'Failed to save template';
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while saving the template';
+                console.error('Error saving template:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        addQuestion() {
+            this.templateForm.questions.push({
+                question_text: '',
+                question_type: 'yes_no',
+                domain: '',
+                control: '',
+                is_required: true,
+                weightage: '1.0',
+                order: this.templateForm.questions.length
+            });
+        },
+
+        removeQuestion(index) {
+            this.templateForm.questions.splice(index, 1);
+        },
+
+        async viewTemplate(id) {
+            try {
+                // Initialize templateDetails BEFORE opening modal to prevent Alpine null errors
+                // This ensures templateDetails is never null when Alpine evaluates expressions
+                this.templateDetails = { questions: [] };
+                this.showDetailsModal = true;
+                
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/question-templates/${id}/`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    // Ensure questions is always an array to prevent null errors
+                    this.templateDetails = {
+                        ...data,
+                        questions: data.questions || []
+                    };
+                } else {
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to load template details' }));
+                    alert(errorData.detail || 'Failed to load template details');
+                    this.showDetailsModal = false;
+                    this.templateDetails = { questions: [] };
+                }
+            } catch (error) {
+                console.error('Error loading template details:', error);
+                alert('An error occurred while loading template details');
+                this.showDetailsModal = false;
+                this.templateDetails = { questions: [] };
+            }
+        },
+
+        async editTemplate(template) {
+            this.selectedTemplate = template;
+            this.templateForm = {
+                name: template.name || '',
+                description: template.description || '',
+                category: template.category || '',
+                framework: template.framework || '',
+                scope: template.scope || 'organization',
+                is_active: template.is_active !== undefined ? template.is_active : true,
+                questions: template.questions ? template.questions.map((q, idx) => ({
+                    question_text: q.question_text || '',
+                    question_type: q.question_type || 'yes_no',
+                    domain: q.domain || '',
+                    control: q.control || '',
+                    is_required: q.is_required !== undefined ? q.is_required : true,
+                    weightage: q.weightage ? String(q.weightage) : '1.0',
+                    order: idx
+                })) : []
+            };
+            this.showEditModal = true;
+        },
+
+        async deleteTemplate(id) {
+            if (!confirm('Are you sure you want to delete this template?')) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/question-templates/${id}/`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    await this.loadTemplates();
+                } else {
+                    alert('Failed to delete template');
+                }
+            } catch (error) {
+                console.error('Error deleting template:', error);
+                alert('An error occurred while deleting the template');
+            }
+        },
+
+        closeModal() {
+            this.showCreateModal = false;
+            this.showEditModal = false;
+            this.showDetailsModal = false;
+            this.formError = '';
+            this.selectedTemplate = null;
+            this.templateDetails = { questions: [] };  // Reset to empty object - NEVER null to prevent Alpine errors
+            this.templateForm = {
+                name: '',
+                description: '',
+                category: '',
+                framework: '',
+                scope: 'organization',
+                is_active: true,
+                questions: []
+            };
+        },
+
+        async loadVendors() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/vendors/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.vendors = data.results || data || [];
+                }
+            } catch (error) {
+                console.error('Error loading vendors:', error);
+            }
+        },
+
+        async loadQuestionFilters() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/question-templates/setup-questions/filters/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.questionFilterOptions = {
+                        domains: data.domains || [],
+                        controls: data.controls || [],
+                        categories: data.categories || [],
+                        frameworks: data.frameworks || []
+                    };
+                }
+            } catch (error) {
+                console.error('Error loading question filters:', error);
+            }
+        },
+
+        async generateAITemplate() {
+            this.aiGenerating = true;
+            this.aiFormError = '';
+            this.generatedTemplate = null;
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/ai-chatbot/generate-template/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        template_name: this.aiForm.template_name || '',
+                        vendor_id: parseInt(this.aiForm.vendor_id),
+                        framework: this.aiForm.framework || '',
+                        category: this.aiForm.category || 'custom',
+                        domain: this.aiForm.domain || '',
+                        control: this.aiForm.control || '',
+                        additional_context: this.aiForm.additional_context || ''
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.status === 202 && data.task_id) {
+                    // Async task started
+                    // Store form data before closing modal (needed for auto-save)
+                    const formData = {
+                        framework: this.aiForm.framework || '',
+                        category: this.aiForm.category || 'custom',
+                        template_name: this.aiForm.template_name || ''
+                    };
+                    
+                    // Close modal and reset generating state
+                    this.showAIGenerateModal = false;
+                    this.aiGenerating = false;
+                    
+                    // Show success message
+                    this.showNotification('Template generation started! It will appear on the templates page.', 'success');
+                    
+                    // Small delay to ensure backend has created the placeholder
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                    
+                    // Force reload templates list to show placeholder
+                    this.templates = []; // Clear first to force re-render
+                    await this.loadTemplates();
+                    
+                    // Scroll to top to show new template
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    
+                    // Start polling for progress if template_id is provided
+                    if (data.template_id) {
+                        this.pollTemplateProgress(data.template_id, data.task_id);
+                    } else {
+                        // Fallback: poll by task_id
+                        this.pollTemplateStatus(data.task_id, formData);
+                    }
+                } else if (response.ok && data.success && data.template) {
+                    // Synchronous response (fallback)
+                    this.generatedTemplate = data.template;
+                } else {
+                    this.aiFormError = data.error || 'Failed to generate template. Please try again.';
+                    this.aiGenerating = false;
+                }
+            } catch (error) {
+                console.error('Error generating AI template:', error);
+                this.aiFormError = 'An error occurred while generating the template. Please ensure Ollama is running.';
+                this.aiGenerating = false;
+            }
+        },
+
+        async pollTemplateProgress(templateId, taskId) {
+            const maxAttempts = 120; // 10 minutes max (5 second intervals)
+            let attempts = 0;
+            
+            const checkProgress = async () => {
+                try {
+                    const token = localStorage.getItem('access_token');
+                    const response = await fetch(`/api/ai-chatbot/template-status/${taskId}/`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    const data = await response.json();
+
+                    if (data.status === 'success') {
+                        // Generation complete - reload templates
+                        await this.loadTemplates();
+                        this.showNotification(
+                            `Template "${data.template_name}" generated successfully with ${data.questions_count} questions!`,
+                            'success'
+                        );
+                        return; // Stop polling
+                    } else if (data.status === 'error') {
+                        // Generation failed - reload to show error status
+                        await this.loadTemplates();
+                        this.showNotification(
+                            `Template generation failed: ${data.error}`,
+                            'error'
+                        );
+                        return; // Stop polling
+                    } else if (data.status === 'processing') {
+                        // Update progress in template list
+                        const template = this.templates.find(t => t.id === templateId);
+                        if (template) {
+                            template.generation_progress = data.progress || 0;
+                            template.generation_message = data.message || 'Generating...';
+                        }
+                        
+                        // Continue polling
+                        attempts++;
+                        if (attempts < maxAttempts) {
+                            setTimeout(checkProgress, 5000); // Check every 5 seconds
+                        } else {
+                            await this.loadTemplates();
+                            this.showNotification(
+                                'Template generation is taking longer than expected. Please check back later.',
+                                'warning'
+                            );
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error checking template progress:', error);
+                    attempts++;
+                    if (attempts < maxAttempts) {
+                        setTimeout(checkProgress, 5000);
+                    } else {
+                        await this.loadTemplates();
+                        this.showNotification(
+                            'Failed to check template generation status. Please refresh the page.',
+                            'error'
+                        );
+                    }
+                }
+            };
+
+            // Start polling after 5 seconds
+            setTimeout(checkProgress, 5000);
+        },
+
+        async pollTemplateStatus(taskId, formData = null) {
+            const maxAttempts = 120; // 10 minutes max (5 second intervals)
+            let attempts = 0;
+            
+            const checkStatus = async () => {
+                try {
+                    const token = localStorage.getItem('access_token');
+                    const response = await fetch(`/api/ai-chatbot/template-status/${taskId}/`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    const data = await response.json();
+
+                    if (data.status === 'success') {
+                        // Generation complete
+                        this.showNotification(
+                            `Template "${data.template_name}" generated successfully with ${data.questions_count} questions!`,
+                            'success'
+                        );
+                        
+                        // Auto-save the template (use stored form data)
+                        await this.autoSaveGeneratedTemplate(data.template, formData);
+                        
+                        // Reload templates
+                        await this.loadTemplates();
+                        
+                        return; // Stop polling
+                    } else if (data.status === 'error') {
+                        // Generation failed
+                        this.showNotification(
+                            `Template generation failed: ${data.error}`,
+                            'error'
+                        );
+                        return; // Stop polling
+                    } else if (data.status === 'processing') {
+                        // Still processing, continue polling
+                        attempts++;
+                        if (attempts < maxAttempts) {
+                            setTimeout(checkStatus, 5000); // Check every 5 seconds
+                        } else {
+                            this.showNotification(
+                                'Template generation is taking longer than expected. Please check back later.',
+                                'warning'
+                            );
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error checking template status:', error);
+                    attempts++;
+                    if (attempts < maxAttempts) {
+                        setTimeout(checkStatus, 5000);
+                    } else {
+                        this.showNotification(
+                            'Failed to check template generation status. Please refresh the page.',
+                            'error'
+                        );
+                    }
+                }
+            };
+
+            // Start polling after 5 seconds
+            setTimeout(checkStatus, 5000);
+        },
+
+        async autoSaveGeneratedTemplate(templateData, formData = null) {
+            try {
+                // Use provided form data or fallback to current form state
+                const framework = formData?.framework || this.aiForm?.framework || '';
+                const category = formData?.category || this.aiForm?.category || 'custom';
+                
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/ai-chatbot/save-template/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        template: templateData,
+                        framework: framework,
+                        category: category
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    console.log('Template auto-saved successfully');
+                    this.showNotification('Template has been saved automatically!', 'success');
+                } else {
+                    console.error('Failed to auto-save template:', data.error);
+                    this.showNotification('Template generated but failed to save. Please save manually.', 'warning');
+                }
+            } catch (error) {
+                console.error('Error auto-saving template:', error);
+                this.showNotification('Template generated but failed to save. Please save manually.', 'warning');
+            }
+        },
+
+        showNotification(message, type = 'info') {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg max-w-md ${
+                type === 'success' ? 'bg-green-500 text-white' :
+                type === 'error' ? 'bg-red-500 text-white' :
+                type === 'warning' ? 'bg-yellow-500 text-white' :
+                'bg-blue-500 text-white'
+            }`;
+            notification.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span>${message}</span>
+                    <button onclick="this.parentElement.parentElement.remove()" class="ml-4 text-white hover:text-gray-200">×</button>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Auto-remove after 5 seconds
+            setTimeout(() => {
+                if (notification.parentElement) {
+                    notification.remove();
+                }
+            }, 5000);
+        },
+
+        async saveGeneratedTemplate() {
+            if (!this.generatedTemplate) {
+                return;
+            }
+
+            this.savingAITemplate = true;
+            this.aiFormError = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/ai-chatbot/save-template/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        template: this.generatedTemplate,
+                        framework: this.aiForm.framework || '',
+                        category: this.aiForm.category || 'custom'
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    alert('Template saved successfully!');
+                    this.closeAIModal();
+                    await this.loadTemplates();
+                } else {
+                    this.aiFormError = data.error || 'Failed to save template';
+                }
+            } catch (error) {
+                console.error('Error saving template:', error);
+                this.aiFormError = 'An error occurred while saving the template';
+            } finally {
+                this.savingAITemplate = false;
+            }
+        },
+
+        editGeneratedTemplate() {
+            if (!this.generatedTemplate) {
+                return;
+            }
+
+            // Populate the regular template form with generated data
+            this.templateForm = {
+                name: this.generatedTemplate.name || '',
+                description: this.generatedTemplate.description || '',
+                category: this.aiForm.category || 'custom',
+                framework: this.aiForm.framework || '',
+                scope: 'organization',
+                is_active: true,
+                questions: (this.generatedTemplate.questions || []).map((q, idx) => ({
+                    question_text: q.question_text || '',
+                    question_type: q.question_type || 'yes_no',
+                    domain: q.domain || '',
+                    control: q.control || '',
+                    is_required: q.is_required !== undefined ? q.is_required : true,
+                    weightage: q.weightage ? String(q.weightage) : '1.0',
+                    order: idx
+                }))
+            };
+
+            // Close AI modal and open edit modal
+            this.closeAIModal();
+            this.showEditModal = true;
+        },
+
+        closeAIModal() {
+            this.showAIGenerateModal = false;
+            this.aiFormError = '';
+            this.generatedTemplate = null;
+            this.aiGenerating = false;
+            this.savingAITemplate = false;
+            this.aiForm = {
+                template_name: '',
+                vendor_id: '',
+                framework: '',
+                category: 'custom',
+                domain: '',
+                control: '',
+                additional_context: ''
+            };
+        }
+    }
+}
+</script>
+
+<style>
+[x-cloak] { display: none !important; }
+</style>
+{% endblock %}
+

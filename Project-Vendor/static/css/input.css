@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+@variant dark (&:is(.dark, .dark *));
+
+@source "../../templates/**/*.html";
+@source "../js/**/*.js";

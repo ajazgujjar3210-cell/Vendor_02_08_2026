@@ -1,0 +1,740 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Risk Management Dashboard - CXOC - Vendor Assessment{% endblock %}
+
+{% block extra_head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+    body {
+        font-family: 'Inter', sans-serif;
+    }
+</style>
+{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="dashboardHome()" class="space-y-8">
+    <!-- Page Header -->
+    <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 overflow-hidden">
+        <div class="flex items-center space-x-4">
+            <!-- Icon -->
+            <div class="flex-shrink-0 inline-flex items-center justify-center w-14 h-14 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-md">
+                <i class="fas fa-chart-pie text-white text-xl"></i>
+            </div>
+            
+            <!-- Title and subtitle -->
+            <div class="flex-1 min-w-0">
+                <h1 class="text-2xl font-bold text-slate-900 dark:text-white mb-1">
+                Risk Management Dashboard
+            </h1>
+                <p class="text-sm text-slate-600 dark:text-slate-400">
+                Real-time overview of vendor assessments, risk levels, and compliance status
+            </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div>
+        <!-- Statistics Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Total Vendors Card -->
+            <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300 group overflow-hidden">
+                <div class="absolute inset-0 bg-gradient-to-br from-blue-50/50 to-purple-50/50 dark:from-blue-900/10 dark:to-purple-900/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                <div class="relative flex items-center justify-between">
+                    <div class="flex-1">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Total Vendors</p>
+                        <p class="text-5xl font-extrabold text-slate-900 dark:text-white mb-2" 
+                           x-text="stats.total_vendors || 0">0</p>
+                        <div class="flex items-center text-xs space-x-1.5">
+                            <span class="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center">
+                                <i class="fas fa-arrow-trend-up text-[10px] mr-1"></i>
+                                +12%
+                            </span>
+                            <span class="text-slate-400 dark:text-slate-500">from last month</span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                        <i class="fas fa-users-gear text-white text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pending Assessments Card -->
+            <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300 group overflow-hidden">
+                <div class="absolute inset-0 bg-gradient-to-br from-amber-50/50 to-orange-50/50 dark:from-amber-900/10 dark:to-orange-900/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                <div class="relative flex items-center justify-between">
+                    <div class="flex-1">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Pending Assessments</p>
+                        <p class="text-5xl font-extrabold text-amber-600 dark:text-amber-400 mb-2" 
+                           x-text="stats.pending_assessments || 0">0</p>
+                        <div class="flex items-center text-xs space-x-1.5">
+                            <span class="text-amber-600 dark:text-amber-400 font-semibold flex items-center">
+                                <i class="fas fa-circle-exclamation text-[10px] mr-1"></i>
+                                Requires attention
+                            </span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                        <i class="fas fa-hourglass-half text-white text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Completed Assessments Card -->
+            <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300 group overflow-hidden">
+                <div class="absolute inset-0 bg-gradient-to-br from-emerald-50/50 to-teal-50/50 dark:from-emerald-900/10 dark:to-teal-900/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                <div class="relative flex items-center justify-between">
+                    <div class="flex-1">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Completed Assessments</p>
+                        <p class="text-5xl font-extrabold text-emerald-600 dark:text-emerald-400 mb-2" 
+                           x-text="stats.completed_assessments || 0">0</p>
+                        <div class="flex items-center text-xs space-x-1.5">
+                            <span class="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center">
+                                <i class="fas fa-chart-line text-[10px] mr-1"></i>
+                                85% completion rate
+                            </span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                        <i class="fas fa-circle-check text-white text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Overdue Assessments Card -->
+            <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300 group overflow-hidden">
+                <div class="absolute inset-0 bg-gradient-to-br from-red-50/50 to-rose-50/50 dark:from-red-900/10 dark:to-rose-900/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                <div class="relative flex items-center justify-between">
+                    <div class="flex-1">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Overdue Assessments</p>
+                        <p class="text-5xl font-extrabold text-red-600 dark:text-red-400 mb-2" 
+                           x-text="stats.overdue_assessments || 0">0</p>
+                        <div class="flex items-center text-xs space-x-1.5">
+                            <span class="text-red-600 dark:text-red-400 font-semibold flex items-center">
+                                <i class="fas fa-bell-exclamation text-[10px] mr-1"></i>
+                                Needs immediate action
+                            </span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-red-500 to-rose-500 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                        <i class="fas fa-triangle-exclamation text-white text-xl"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- Risk Distribution Chart -->
+            <div class="relative bg-gradient-to-br from-white via-blue-50/50 to-purple-50/50 dark:from-slate-800 dark:via-slate-800/90 dark:to-slate-900 backdrop-blur-sm rounded-2xl shadow-2xl border-2 border-blue-200/50 dark:border-blue-500/20 p-6 card-hover overflow-hidden group">
+                <!-- Animated gradient background -->
+                <div class="absolute inset-0 bg-gradient-to-br from-blue-500/10 via-purple-500/10 to-pink-500/10 dark:from-blue-500/5 dark:via-purple-500/5 dark:to-pink-500/5 animate-pulse"></div>
+                <div class="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-blue-500/20 to-purple-500/20 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000"></div>
+                <div class="absolute bottom-0 left-0 w-48 h-48 bg-gradient-to-tr from-purple-500/20 to-pink-500/20 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000"></div>
+                
+                
+                <div class="relative flex items-center justify-between mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">Risk Distribution</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center">
+                            <i class="fas fa-sync-alt text-xs mr-2 animate-spin" x-show="loading"></i>
+                            <span x-show="!loading">Real-time vendor risk level breakdown</span>
+                            <span x-show="loading">Updating...</span>
+                        </p>
+                    </div>
+                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 shadow-xl flex items-center justify-center group-hover:scale-110 group-hover:rotate-6 transition-all duration-300 ring-2 ring-blue-500/30">
+                        <i class="fas fa-shield-halved text-white text-xl"></i>
+                    </div>
+                </div>
+                <div class="relative h-64 flex items-center justify-center">
+                    <canvas id="riskChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Compliance Status Chart -->
+            <div class="relative bg-gradient-to-br from-white via-emerald-50/50 to-teal-50/50 dark:from-slate-800 dark:via-slate-800/90 dark:to-slate-900 backdrop-blur-sm rounded-2xl shadow-2xl border-2 border-emerald-200/50 dark:border-emerald-500/20 p-6 card-hover overflow-hidden group">
+                <!-- Animated gradient background -->
+                <div class="absolute inset-0 bg-gradient-to-br from-emerald-500/10 via-teal-500/10 to-cyan-500/10 dark:from-emerald-500/5 dark:via-teal-500/5 dark:to-cyan-500/5 animate-pulse"></div>
+                <div class="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-emerald-500/20 to-teal-500/20 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000"></div>
+                <div class="absolute bottom-0 left-0 w-48 h-48 bg-gradient-to-tr from-teal-500/20 to-cyan-500/20 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000"></div>
+                
+                
+                <div class="relative flex items-center justify-between mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 bg-clip-text text-transparent">Compliance Status</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center">
+                            <i class="fas fa-sync-alt text-xs mr-2 animate-spin" x-show="loading"></i>
+                            <span x-show="!loading">Real-time compliance overview</span>
+                            <span x-show="loading">Updating...</span>
+                        </p>
+                    </div>
+                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 shadow-xl flex items-center justify-center group-hover:scale-110 group-hover:rotate-6 transition-all duration-300 ring-2 ring-emerald-500/30">
+                        <i class="fas fa-certificate text-white text-xl"></i>
+                    </div>
+                </div>
+                <div class="relative h-64 flex items-center justify-center">
+                    <canvas id="complianceChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Industry Posture Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- Top 10 Vendors Chart -->
+            <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 card-hover overflow-hidden">
+                <div class="absolute top-0 right-0 w-40 h-40 bg-gradient-to-br from-blue-500/5 to-purple-500/5 rounded-full blur-3xl"></div>
+                <div class="relative flex items-center justify-between mb-6">
+                    <div>
+                        <h2 class="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">Top 10 Vendors</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Highest performing vendors</p>
+                    </div>
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 shadow-lg flex items-center justify-center">
+                        <i class="fas fa-trophy text-white text-xl"></i>
+                    </div>
+                </div>
+                <div class="relative h-80 flex items-center justify-center">
+                    <canvas id="topVendorsChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Lowest 10 Vendors Chart -->
+            <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 card-hover overflow-hidden">
+                <div class="absolute top-0 right-0 w-40 h-40 bg-gradient-to-br from-red-500/5 to-rose-500/5 rounded-full blur-3xl"></div>
+                <div class="relative flex items-center justify-between mb-6">
+                    <div>
+                        <h2 class="text-xl font-bold bg-gradient-to-r from-red-500 to-rose-500 bg-clip-text text-transparent">Lowest 10 Vendors</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Vendors requiring attention</p>
+                    </div>
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-red-500 to-rose-500 shadow-lg flex items-center justify-center">
+                        <i class="fas fa-flag text-white text-xl"></i>
+                    </div>
+                </div>
+                <div class="relative h-80 flex items-center justify-center">
+                    <canvas id="lowestVendorsChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Vendors Section -->
+        <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 overflow-hidden">
+            <div class="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-purple-500/5 to-pink-500/5 rounded-full blur-3xl"></div>
+            <div class="relative flex items-center justify-between mb-6">
+                <div class="flex items-center">
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 shadow-lg flex items-center justify-center mr-4">
+                        <i class="fas fa-user-plus text-white text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100">Recent Onboardings</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400">Latest vendor registrations and assessments</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Vendors List -->
+            <div x-show="!loading && recentVendors.length > 0" class="relative space-y-4">
+                <template x-for="vendor in recentVendors" :key="vendor.id">
+                    <div class="relative bg-white/80 dark:bg-slate-700/80 backdrop-blur-sm rounded-xl border border-gray-200/50 dark:border-slate-600/50 p-4 hover:shadow-lg transition-all duration-200 card-hover">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center flex-1">
+                                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-900 to-purple-600 flex items-center justify-center mr-4">
+                                    <i class="fas fa-briefcase text-white"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <h3 class="font-bold text-slate-900 dark:text-slate-100" x-text="vendor.company_name"></h3>
+                                    <p class="text-sm text-slate-600 dark:text-slate-400" x-text="vendor.project_name"></p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-500 mt-1">
+                                        Added: <span x-text="formatDate(vendor.created_at)"></span>
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold border"
+                                      :class="{
+                                          'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700': vendor.status === 'completed',
+                                          'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-700': vendor.status === 'pending',
+                                          'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-300 dark:border-blue-700': vendor.status === 'in_progress'
+                                      }"
+                                      x-text="vendor.status"></span>
+                                <span class="text-xs text-slate-500 dark:text-slate-400">
+                                    Risk: <span class="font-semibold" x-text="vendor.risk_level"></span>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Empty State -->
+            <div x-show="!loading && recentVendors.length === 0" class="text-center py-12">
+                <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+                    <i class="fas fa-inbox text-slate-400 dark:text-slate-500 text-2xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No recent vendors found</h3>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">Start by onboarding a new vendor</p>
+            </div>
+
+            <!-- Loading State - Skeleton -->
+            <div x-show="loading" class="space-y-4">
+                <template x-for="i in 3" :key="i">
+                    <div class="bg-white dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600 p-4">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center flex-1">
+                                <div class="w-10 h-10 rounded-lg skeleton mr-4"></div>
+                                <div class="flex-1">
+                                    <div class="h-4 skeleton rounded mb-2 w-3/4"></div>
+                                    <div class="h-3 skeleton rounded mb-1 w-1/2"></div>
+                                    <div class="h-3 skeleton rounded w-2/3"></div>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <div class="h-6 skeleton rounded-full w-20"></div>
+                                <div class="h-4 skeleton rounded w-16"></div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- View All Button -->
+            <div class="relative mt-6 text-center">
+                <a href="/dashboard/vendors/" class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-xl shadow-lg hover:from-blue-700 hover:to-purple-700 hover:shadow-xl transition-all duration-200">
+                    View All Vendors
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% load static %}
+<script>
+// IMPORTANT: Store chart instances OUTSIDE Alpine.js to avoid proxy conflicts
+// Alpine.js wraps objects in proxies which breaks Chart.js internal state management
+window._dashboardCharts = {
+    riskChart: null,
+    complianceChart: null,
+    topVendorsChart: null,
+    lowestVendorsChart: null,
+    initialized: false
+};
+
+function dashboardHome() {
+    return {
+        loading: true,
+        stats: {
+            total_vendors: 0,
+            pending_assessments: 0,
+            completed_assessments: 0,
+            overdue_assessments: 0
+        },
+        recentVendors: [],
+        pollingInterval: null,
+
+        async init() {
+            // Load initial data
+            await this.loadDashboardData();
+            
+            // Initialize charts after data is loaded
+            await this.initCharts();
+            
+            // Start polling for real-time updates (every 30 seconds)
+            this.pollingInterval = setInterval(async () => {
+                await this.loadDashboardData();
+            }, 30000);
+        },
+        
+        formatDate(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+        },
+
+        async loadDashboardData() {
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                
+                // Load stats
+                const statsResponse = await fetch('/api/dashboard/stats/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (statsResponse.ok) {
+                    this.stats = await statsResponse.json();
+                }
+
+                // Load charts data and update if charts are ready
+                const chartsResponse = await fetch('/api/dashboard/charts/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (chartsResponse.ok) {
+                    const chartsData = await chartsResponse.json();
+                    // Only update if charts have been initialized
+                    if (window._dashboardCharts.initialized) {
+                        this.updateChartsData(chartsData);
+                    }
+                }
+
+                // Load recent vendors
+                const vendorsResponse = await fetch('/api/dashboard/recent-vendors/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (vendorsResponse.ok) {
+                    this.recentVendors = await vendorsResponse.json();
+                } else {
+                    this.recentVendors = [];
+                }
+
+            } catch (error) {
+                console.error('Error loading dashboard data:', error);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        /**
+         * Update chart data without calling update() - let Chart.js handle it naturally
+         * This avoids the fullSize error by not triggering plugin hooks
+         */
+        updateChartsData(chartsData) {
+            if (!chartsData) return;
+            
+            const charts = window._dashboardCharts;
+            
+            // Risk Chart - just update data, no explicit update call needed
+            if (charts.riskChart && chartsData.risk_chart) {
+                if (chartsData.risk_chart.data) {
+                    charts.riskChart.data.datasets[0].data = chartsData.risk_chart.data;
+                }
+            }
+            
+            // Compliance Chart
+            if (charts.complianceChart && chartsData.compliance_chart) {
+                if (chartsData.compliance_chart.data) {
+                    charts.complianceChart.data.datasets[0].data = chartsData.compliance_chart.data;
+                }
+            }
+            
+            // Top Vendors Chart
+            if (charts.topVendorsChart && chartsData.top_vendors_chart) {
+                if (chartsData.top_vendors_chart.labels) {
+                    charts.topVendorsChart.data.labels = chartsData.top_vendors_chart.labels;
+                }
+                if (chartsData.top_vendors_chart.data) {
+                    charts.topVendorsChart.data.datasets[0].data = chartsData.top_vendors_chart.data;
+                }
+            }
+            
+            // Lowest Vendors Chart
+            if (charts.lowestVendorsChart && chartsData.lowest_vendors_chart) {
+                if (chartsData.lowest_vendors_chart.labels) {
+                    charts.lowestVendorsChart.data.labels = chartsData.lowest_vendors_chart.labels;
+                }
+                if (chartsData.lowest_vendors_chart.data) {
+                    charts.lowestVendorsChart.data.datasets[0].data = chartsData.lowest_vendors_chart.data;
+                }
+            }
+        },
+
+        async initCharts() {
+            // Wait for DOM to be ready
+            await this.$nextTick();
+            
+            const charts = window._dashboardCharts;
+            
+            // Destroy any existing charts first
+            ['riskChart', 'complianceChart', 'topVendorsChart', 'lowestVendorsChart'].forEach(chartId => {
+                const canvas = document.getElementById(chartId);
+                if (canvas && typeof Chart !== 'undefined' && Chart.getChart) {
+                    const existingChart = Chart.getChart(canvas);
+                    if (existingChart) {
+                        existingChart.destroy();
+                    }
+                }
+                charts[chartId] = null;
+            });
+            
+            // Small delay to ensure canvas is released
+            await new Promise(resolve => setTimeout(resolve, 100));
+            
+            // Check dark mode
+            const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches || 
+                          document.documentElement.classList.contains('dark');
+            
+            // Load initial chart data
+            let chartData = {
+                risk: [0, 0, 0, 0],
+                compliance: [0, 0, 0],
+                topVendors: { labels: [], data: [] },
+                lowestVendors: { labels: [], data: [] }
+            };
+            
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/dashboard/charts/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.risk_chart?.data) chartData.risk = data.risk_chart.data;
+                    if (data.compliance_chart?.data) chartData.compliance = data.compliance_chart.data;
+                    if (data.top_vendors_chart) {
+                        chartData.topVendors = {
+                            labels: data.top_vendors_chart.labels || [],
+                            data: data.top_vendors_chart.data || []
+                        };
+                    }
+                    if (data.lowest_vendors_chart) {
+                        chartData.lowestVendors = {
+                            labels: data.lowest_vendors_chart.labels || [],
+                            data: data.lowest_vendors_chart.data || []
+                        };
+                    }
+                }
+            } catch (error) {
+                console.warn('Error loading initial chart data:', error);
+            }
+            
+            // Initialize Risk Chart
+            const riskCtx = document.getElementById('riskChart');
+            if (riskCtx) {
+                try {
+                    charts.riskChart = new Chart(riskCtx, {
+                        type: 'doughnut',
+                        data: {
+                            labels: ['Low Risk', 'Medium Risk', 'High Risk', 'Critical Risk'],
+                            datasets: [{
+                                data: chartData.risk,
+                                backgroundColor: [
+                                    'rgba(16, 185, 129, 0.9)',
+                                    'rgba(245, 158, 11, 0.9)',
+                                    'rgba(249, 115, 22, 0.9)',
+                                    'rgba(239, 68, 68, 0.9)'
+                                ],
+                                borderColor: ['#10b981', '#f59e0b', '#f97316', '#ef4444'],
+                                borderWidth: 5,
+                                hoverBorderWidth: 8,
+                                hoverOffset: 15
+                            }]
+                        },
+                        options: {
+                            cutout: '70%',
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        padding: 20,
+                                        font: { size: 13, family: 'Inter', weight: '600' },
+                                        usePointStyle: true,
+                                        pointStyle: 'circle',
+                                        color: isDark ? '#ffffff' : '#0f172a'
+                                    }
+                                },
+                                tooltip: {
+                                    backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(0, 0, 0, 0.9)',
+                                    padding: 16,
+                                    cornerRadius: 12,
+                                    callbacks: {
+                                        label: function(context) {
+                                            const value = context.parsed || 0;
+                                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                            const pct = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                                            return `${context.label}: ${value} vendors (${pct}%)`;
+                                        }
+                                    }
+                                }
+                            },
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: { duration: 1000, easing: 'easeOutQuart' }
+                        }
+                    });
+                } catch (error) {
+                    console.error('Error creating risk chart:', error);
+                }
+            }
+            
+            // Initialize Compliance Chart
+            const complianceCtx = document.getElementById('complianceChart');
+            if (complianceCtx) {
+                try {
+                    charts.complianceChart = new Chart(complianceCtx, {
+                        type: 'doughnut',
+                        data: {
+                            labels: ['Compliant', 'Partially Compliant', 'Non-Compliant'],
+                            datasets: [{
+                                data: chartData.compliance,
+                                backgroundColor: [
+                                    'rgba(16, 185, 129, 0.9)',
+                                    'rgba(234, 179, 8, 0.9)',
+                                    'rgba(239, 68, 68, 0.9)'
+                                ],
+                                borderColor: ['#10b981', '#eab308', '#ef4444'],
+                                borderWidth: 5,
+                                hoverBorderWidth: 8,
+                                hoverOffset: 15
+                            }]
+                        },
+                        options: {
+                            cutout: '70%',
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        padding: 20,
+                                        font: { size: 13, family: 'Inter', weight: '600' },
+                                        usePointStyle: true,
+                                        pointStyle: 'circle',
+                                        color: isDark ? '#ffffff' : '#0f172a'
+                                    }
+                                },
+                                tooltip: {
+                                    backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(0, 0, 0, 0.9)',
+                                    padding: 16,
+                                    cornerRadius: 12,
+                                    callbacks: {
+                                        label: function(context) {
+                                            const value = context.parsed || 0;
+                                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                            const pct = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                                            return `${context.label}: ${value} vendors (${pct}%)`;
+                                        }
+                                    }
+                                }
+                            },
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: { duration: 1000, easing: 'easeOutQuart' }
+                        }
+                    });
+                } catch (error) {
+                    console.error('Error creating compliance chart:', error);
+                }
+            }
+            
+            // Initialize Top Vendors Chart
+            const topVendorsCtx = document.getElementById('topVendorsChart');
+            if (topVendorsCtx) {
+                try {
+                    charts.topVendorsChart = new Chart(topVendorsCtx, {
+                        type: 'bar',
+                        data: {
+                            labels: chartData.topVendors.labels,
+                            datasets: [{
+                                label: 'Compliance Score',
+                                data: chartData.topVendors.data,
+                                backgroundColor: 'rgba(99, 102, 241, 0.9)',
+                                borderColor: 'rgba(99, 102, 241, 1)',
+                                borderWidth: 2,
+                                borderRadius: 8,
+                                borderSkipped: false
+                            }]
+                        },
+                        options: {
+                            indexAxis: 'y',
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(0, 0, 0, 0.9)',
+                                    padding: 16,
+                                    cornerRadius: 12,
+                                    callbacks: {
+                                        label: function(context) {
+                                            return `Compliance Score: ${context.parsed.x.toFixed(1)}%`;
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    beginAtZero: true,
+                                    max: 100,
+                                    grid: { color: isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(148, 163, 184, 0.1)' },
+                                    ticks: {
+                                        color: isDark ? '#94a3b8' : '#64748b',
+                                        callback: (v) => v + '%'
+                                    }
+                                },
+                                y: {
+                                    grid: { display: false },
+                                    ticks: { color: isDark ? '#94a3b8' : '#64748b' }
+                                }
+                            },
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: { duration: 1000, easing: 'easeOutQuart' }
+                        }
+                    });
+                } catch (error) {
+                    console.error('Error creating top vendors chart:', error);
+                }
+            }
+            
+            // Initialize Lowest Vendors Chart
+            const lowestVendorsCtx = document.getElementById('lowestVendorsChart');
+            if (lowestVendorsCtx) {
+                try {
+                    charts.lowestVendorsChart = new Chart(lowestVendorsCtx, {
+                        type: 'bar',
+                        data: {
+                            labels: chartData.lowestVendors.labels,
+                            datasets: [{
+                                label: 'Risk Score',
+                                data: chartData.lowestVendors.data,
+                                backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                                borderColor: 'rgba(239, 68, 68, 1)',
+                                borderWidth: 2,
+                                borderRadius: 8,
+                                borderSkipped: false
+                            }]
+                        },
+                        options: {
+                            indexAxis: 'y',
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(0, 0, 0, 0.9)',
+                                    padding: 16,
+                                    cornerRadius: 12,
+                                    callbacks: {
+                                        label: function(context) {
+                                            return `Risk Score: ${context.parsed.x.toFixed(1)}%`;
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    beginAtZero: true,
+                                    max: 100,
+                                    grid: { color: isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(148, 163, 184, 0.1)' },
+                                    ticks: {
+                                        color: isDark ? '#94a3b8' : '#64748b',
+                                        callback: (v) => v + '%'
+                                    }
+                                },
+                                y: {
+                                    grid: { display: false },
+                                    ticks: { color: isDark ? '#94a3b8' : '#64748b' }
+                                }
+                            },
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: { duration: 1000, easing: 'easeOutQuart' }
+                        }
+                    });
+                } catch (error) {
+                    console.error('Error creating lowest vendors chart:', error);
+                }
+            }
+            
+            // Mark charts as initialized
+            charts.initialized = true;
+        }
+    };
+}
+</script>
+{% endblock %}

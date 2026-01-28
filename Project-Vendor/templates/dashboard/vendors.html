@@ -1,0 +1,1471 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+
+{% block title %}Vendors - CXOC - Vendor Assessment{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="vendorsPage()" class="space-y-6 pb-8">
+    <!-- Page Header -->
+    <div class="flex items-center justify-between mb-8">
+        <div class="space-y-2">
+            <div class="flex items-center space-x-3">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
+                    <i class="fas fa-building text-white text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-4xl font-bold bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-white dark:via-slate-100 dark:to-white bg-clip-text text-transparent">Vendors</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Manage and track all vendor assessments</p>
+                </div>
+            </div>
+        </div>
+        <button x-show="userRole !== 'view_only'"
+                @click="showAddModal = true" 
+                class="px-6 py-3.5 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 group">
+            <i class="fas fa-plus text-sm group-hover:rotate-90 transition-transform duration-300"></i>
+            <span>Add Vendor</span>
+        </button>
+    </div>
+
+    <!-- Filters and Search -->
+    <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 backdrop-blur-sm">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-5">
+            <!-- Search -->
+            <div class="md:col-span-2">
+                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">Search</label>
+                <div class="relative group">
+                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <i class="fas fa-search text-slate-400 group-focus-within:text-blue-600 dark:group-focus-within:text-blue-400 transition-colors"></i>
+                    </div>
+                    <input type="text" 
+                           x-model="filters.search"
+                           @input.debounce.300ms="loadVendors()"
+                           placeholder="Search by company name..."
+                           class="w-full pl-11 pr-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                </div>
+            </div>
+
+            <!-- Status Filter -->
+            <div>
+                <label for="vendor-status-filter" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">Status</label>
+                <div class="relative">
+                    <select id="vendor-status-filter"
+                            name="status_filter"
+                            x-model="filters.status" 
+                            @change="loadVendors()"
+                            class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
+                        <option value="">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+                    <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                        <i class="fas fa-chevron-down text-slate-400 text-xs"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Risk Level Filter -->
+            <div>
+                <label for="vendor-risk-level-filter" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">Risk Level</label>
+                <div class="relative">
+                    <select id="vendor-risk-level-filter"
+                            name="risk_level_filter"
+                            x-model="filters.risk_level" 
+                            @change="loadVendors()"
+                            class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
+                        <option value="">All Risk Levels</option>
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                        <option value="critical">Critical</option>
+                    </select>
+                    <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                        <i class="fas fa-chevron-down text-slate-400 text-xs"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vendors Table -->
+    <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 overflow-hidden backdrop-blur-sm">
+        <!-- Loading State -->
+        <div x-show="loading" class="p-16 text-center">
+            <div class="inline-block animate-spin rounded-full h-14 w-14 border-4 border-blue-600 border-t-transparent shadow-lg"></div>
+            <p class="text-sm font-medium text-slate-600 dark:text-slate-400 mt-5">Loading vendors...</p>
+        </div>
+
+        <!-- Vendors List -->
+        <div x-show="!loading && vendors.length > 0" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200/50 dark:divide-slate-700/50">
+                <thead class="bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/50 dark:to-slate-800/50 border-b-2 border-gray-200/50 dark:border-slate-700/50">
+                    <tr>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Company</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">CRV ID</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Project</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Risk Level</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Risk Score</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Compliance Score</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white/50 dark:bg-slate-800/50 divide-y divide-gray-200/30 dark:divide-slate-700/30">
+                    <template x-for="vendor in vendors" :key="vendor.id">
+                        <tr class="hover:bg-gradient-to-r hover:from-blue-50/50 hover:to-purple-50/50 dark:hover:from-slate-700/50 dark:hover:to-slate-800/50 transition-all duration-200 group">
+                            <td class="px-6 py-5 whitespace-nowrap">
+                                <div class="flex items-center space-x-4">
+                                    <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg group-hover:shadow-xl group-hover:scale-110 transition-all duration-300">
+                                        <span class="text-white text-xl font-bold uppercase" x-text="(vendor.company_name || '').charAt(0)"></span>
+                                    </div>
+                                    <div>
+                                        <div class="text-sm font-bold text-slate-900 dark:text-slate-100" x-text="vendor.company_name"></div>
+                                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5" x-text="vendor.domain_name"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-6 py-5 whitespace-nowrap">
+                                <span class="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/50 px-3 py-1.5 rounded-lg" x-text="vendor.cyber_risk_vendor_id"></span>
+                            </td>
+                            <td class="px-6 py-5 whitespace-nowrap">
+                                <div class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="vendor.project_name"></div>
+                                <div class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1" x-text="vendor.project_category"></div>
+                            </td>
+                            <td class="px-6 py-5 whitespace-nowrap">
+                                <span class="px-3.5 py-1.5 rounded-full text-xs font-bold border-2 shadow-sm transition-all duration-300"
+                                      :class="{
+                                          'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600': (vendor.questionnaire_status || vendor.status) === 'completed',
+                                          'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600': (vendor.questionnaire_status || vendor.status) === 'pending' || (vendor.questionnaire_status || vendor.status) === 'draft',
+                                          'bg-gradient-to-r from-blue-100 to-blue-50 dark:from-blue-900/40 dark:to-blue-800/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-600': (vendor.questionnaire_status || vendor.status) === 'in_progress' || (vendor.questionnaire_status || vendor.status) === 'sent',
+                                          'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-600': (vendor.questionnaire_status || vendor.status) === 'rejected' || (vendor.questionnaire_status || vendor.status) === 'declined' || (vendor.questionnaire_status || vendor.status) === 'expired',
+                                          'bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-900/40 dark:to-purple-800/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-600': (vendor.questionnaire_status || vendor.status) === 'sent'
+                                      }"
+                                      x-text="vendor.questionnaire_status || vendor.status"></span>
+                            </td>
+                            <td class="px-6 py-5 whitespace-nowrap">
+                                <span class="px-3.5 py-1.5 rounded-full text-xs font-bold shadow-sm transition-all duration-500"
+                                      :class="{
+                                          'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300': vendor.risk_level === 'low' && getRiskLevelDisplay(vendor) !== '-',
+                                          'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300': vendor.risk_level === 'medium' && getRiskLevelDisplay(vendor) !== '-',
+                                          'bg-gradient-to-r from-orange-100 to-orange-50 dark:from-orange-900/40 dark:to-orange-800/40 text-orange-700 dark:text-orange-300': vendor.risk_level === 'high' && getRiskLevelDisplay(vendor) !== '-',
+                                          'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300': vendor.risk_level === 'critical' && getRiskLevelDisplay(vendor) !== '-',
+                                          'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400': getRiskLevelDisplay(vendor) === '-',
+                                          'ring-2 ring-green-500 animate-pulse shadow-lg': vendor._justUpdated && getRiskLevelDisplay(vendor) !== '-'
+                                      }"
+                                      x-text="getRiskLevelDisplay(vendor)"></span>
+                            </td>
+                            <td class="px-6 py-5 whitespace-nowrap">
+                                <div class="flex items-center space-x-2">
+                                    <div class="text-sm font-bold transition-all duration-500"
+                                         :class="{
+                                             'text-slate-900 dark:text-slate-100': !vendor._justUpdated,
+                                             'text-green-600 dark:text-green-400 scale-110': vendor._justUpdated
+                                         }"
+                                         x-text="getRiskScoreDisplay(vendor)"></div>
+                                </div>
+                            </td>
+                            <td class="px-6 py-5 whitespace-nowrap">
+                                <div class="flex items-center space-x-2">
+                                    <div class="text-sm font-bold transition-all duration-500"
+                                         :class="{
+                                             'text-slate-900 dark:text-slate-100': !vendor._justUpdated,
+                                             'text-green-600 dark:text-green-400 scale-110': vendor._justUpdated
+                                         }"
+                                         x-text="getComplianceScoreDisplay(vendor)"></div>
+                                </div>
+                            </td>
+                            <td class="px-6 py-5 whitespace-nowrap text-sm font-medium">
+                                <div class="flex items-center space-x-3">
+                                    <button @click="viewVendor(vendor.id)" 
+                                            class="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md">
+                                        <i class="fas fa-eye text-sm"></i>
+                                    </button>
+                                    <button x-show="userRole !== 'view_only'"
+                                            @click="editVendor(vendor)" 
+                                            class="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md">
+                                        <i class="fas fa-edit text-sm"></i>
+                                    </button>
+                                    <button x-show="userRole === 'organization_admin' || userRole === 'super_admin'"
+                                            @click="deleteVendor(vendor.id)" 
+                                            class="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md">
+                                        <i class="fas fa-trash text-sm"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Empty State -->
+        <div x-show="!loading && vendors.length === 0" class="p-16 text-center">
+            <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-900/30 dark:to-purple-900/30 flex items-center justify-center mx-auto mb-6 shadow-lg">
+                <i class="fas fa-building text-blue-600 dark:text-blue-400 text-3xl"></i>
+            </div>
+            <h3 class="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">No vendors found</h3>
+            <p class="text-sm font-medium text-slate-500 dark:text-slate-400 mb-6">Get started by adding your first vendor</p>
+            <button @click="showAddModal = true" 
+                    class="px-8 py-3.5 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 mx-auto">
+                <i class="fas fa-plus"></i>
+                <span>Add Vendor</span>
+            </button>
+        </div>
+
+        <!-- Pagination -->
+        <div x-show="!loading && vendors.length > 0" class="bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/50 dark:to-slate-800/50 px-6 py-5 border-t-2 border-gray-200/50 dark:border-slate-700/50 flex items-center justify-between backdrop-blur-sm">
+            <div class="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                Showing <span class="font-bold text-slate-900 dark:text-slate-100" x-text="vendors.length"></span> of <span class="font-bold text-slate-900 dark:text-slate-100" x-text="totalCount"></span> vendors
+            </div>
+            <div class="flex items-center space-x-3">
+                <button @click="previousPage()" 
+                        :disabled="currentPage === 1"
+                        class="px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-600 border-2 border-gray-200 dark:border-slate-500 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-500 hover:border-blue-500 dark:hover:border-blue-500 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                    <i class="fas fa-chevron-left mr-1.5"></i>
+                    Previous
+                </button>
+                <span class="text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-600 px-4 py-2.5 rounded-xl border-2 border-gray-200 dark:border-slate-500 shadow-sm">
+                    Page <span class="font-bold text-blue-600 dark:text-blue-400" x-text="currentPage"></span> of <span class="font-bold text-blue-600 dark:text-blue-400" x-text="totalPages"></span>
+                </span>
+                <button @click="nextPage()" 
+                        :disabled="currentPage >= totalPages"
+                        class="px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-600 border-2 border-gray-200 dark:border-slate-500 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-500 hover:border-blue-500 dark:hover:border-blue-500 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                    Next
+                    <i class="fas fa-chevron-right ml-1.5"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Vendor Modal -->
+    <div x-show="showAddModal || showEditModal" 
+         x-cloak
+         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         @click.self="closeModal()">
+        <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-gray-200/50 dark:border-slate-700/50">
+            <div class="p-6 border-b-2 border-gray-200/50 dark:border-slate-700/50 bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/30 dark:to-slate-800/30">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
+                            <i class="fas fa-building text-white"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">
+                            <span x-show="showAddModal">Add New Vendor</span>
+                            <span x-show="showEditModal">Edit Vendor</span>
+                        </h2>
+                    </div>
+                    <button @click="closeModal()" class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="saveVendor()" class="p-6 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Company Name -->
+                    <div>
+                        <label for="vendor-company-name" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Company Name <span x-show="isFieldRequired('company_name')" class="text-red-500">*</span>
+                        </label>
+                        <input type="text" 
+                               id="vendor-company-name"
+                               name="company_name"
+                               x-model="vendorForm.company_name" 
+                               :required="isFieldRequired('company_name')"
+                               placeholder="e.g., ABC Corporation"
+                               class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-all duration-200 shadow-sm hover:shadow-md">
+                    </div>
+
+                    <!-- Domain Name -->
+                    <div>
+                        <label for="vendor-domain-name" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Domain Name <span x-show="isFieldRequired('domain_name')" class="text-red-500">*</span>
+                        </label>
+                        <input type="text" 
+                               id="vendor-domain-name"
+                               name="domain_name"
+                               x-model="vendorForm.domain_name" 
+                               :required="isFieldRequired('domain_name')"
+                               placeholder="e.g., abccorp.com"
+                               class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-all duration-200 shadow-sm hover:shadow-md">
+                    </div>
+
+                    <!-- Company Website -->
+                    <div>
+                        <label for="vendor-company-website" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Company Website <span x-show="isFieldRequired('company_website')" class="text-red-500">*</span>
+                        </label>
+                        <input type="url" 
+                               id="vendor-company-website"
+                               name="company_website"
+                               x-model="vendorForm.company_website" 
+                               :required="isFieldRequired('company_website')"
+                               placeholder="https://www.abccorp.com"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                    </div>
+
+                    <!-- Contact Person Name -->
+                    <div>
+                        <label for="vendor-contact-name" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Contact Person Name <span x-show="isFieldRequired('contact_person_name')" class="text-red-500">*</span>
+                        </label>
+                        <input type="text" 
+                               id="vendor-contact-name"
+                               name="contact_person_name"
+                               x-model="vendorForm.contact_person_name" 
+                               :required="isFieldRequired('contact_person_name')"
+                               placeholder="e.g., John Doe"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                    </div>
+
+                    <!-- Contact Person Email -->
+                    <div>
+                        <label for="vendor-contact-email" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Contact Person Email <span x-show="isFieldRequired('contact_person_email')" class="text-red-500">*</span>
+                        </label>
+                        <input type="email" 
+                               id="vendor-contact-email"
+                               name="contact_person_email"
+                               x-model="vendorForm.contact_person_email" 
+                               :required="isFieldRequired('contact_person_email')"
+                               placeholder="john.doe@abccorp.com"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                    </div>
+
+                    <!-- Project Name (for Add mode) -->
+                    <div x-show="showAddModal">
+                        <label for="vendor-project-name" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Project Name <span x-show="isFieldRequired('project_name')" class="text-red-500">*</span>
+                        </label>
+                        <input type="text" 
+                               id="vendor-project-name"
+                               name="project_name"
+                               x-model="vendorForm.project_name" 
+                               :required="isFieldRequired('project_name')"
+                               placeholder="e.g., Digital Transformation Project"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                    </div>
+
+                    <!-- Projects List (for Edit mode) -->
+                    <div x-show="showEditModal" class="md:col-span-2">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                Projects
+                            </label>
+                            <button type="button" @click="addNewProject()"
+                                    class="px-3 py-1.5 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 flex items-center">
+                                <i class="fas fa-plus mr-1"></i>
+                                Add Project
+                            </button>
+                        </div>
+                        <div class="space-y-2">
+                            <template x-for="(project, index) in vendorForm.projects" :key="index">
+                                <div class="flex items-center space-x-2 p-3 bg-gray-50 dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600">
+                                    <div class="flex-1">
+                                        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1" x-text="'Project ' + (index + 1)"></div>
+                                        <input type="text" 
+                                               :id="'vendor-project-' + index"
+                                               :name="'projects[' + index + ']'"
+                                               x-model="vendorForm.projects[index]"
+                                               :placeholder="'Enter project name ' + (index + 1)"
+                                               class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                    </div>
+                                    <button type="button" @click="removeProject(index)"
+                                            class="p-2 text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
+                                        <i class="fas fa-trash text-sm"></i>
+                                    </button>
+                                </div>
+                            </template>
+                            <div x-show="vendorForm.projects.length === 0" class="text-center py-4 text-sm text-slate-500 dark:text-slate-400 border border-dashed border-gray-300 dark:border-slate-600 rounded-lg">
+                                No projects added. Click "Add Project" to add one.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Project Category -->
+                    <div>
+                        <label for="vendor-project-category" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Project Category <span x-show="isFieldRequired('project_category')" class="text-red-500">*</span>
+                        </label>
+                        <select id="vendor-project-category"
+                                name="project_category"
+                                x-model="vendorForm.project_category" 
+                                :required="isFieldRequired('project_category')"
+                                @change="vendorForm.project_category === 'custom' ? showCustomCategory = true : showCustomCategory = false"
+                                class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
+                            <option value="">Select Category</option>
+                            <option value="civil">Civil</option>
+                            <option value="information_security">Information Security</option>
+                            <option value="finance">Finance</option>
+                            <option value="hr">HR</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+
+                    <!-- Custom Category -->
+                    <div x-show="showCustomCategory">
+                        <label for="vendor-custom-category" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Custom Category <span x-show="isFieldRequired('custom_category') && vendorForm.project_category === 'custom'" class="text-red-500">*</span>
+                        </label>
+                        <input type="text" 
+                               id="vendor-custom-category"
+                               name="custom_category"
+                               x-model="vendorForm.custom_category"
+                               :required="isFieldRequired('custom_category') && vendorForm.project_category === 'custom'"
+                               placeholder="Enter custom category"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                    </div>
+
+                    <!-- Country of Operation -->
+                    <div>
+                        <label for="vendor-country" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Country of Operation <span x-show="isFieldRequired('country_of_operation')" class="text-red-500">*</span>
+                        </label>
+                        <input type="text" 
+                               id="vendor-country"
+                               name="country_of_operation"
+                               x-model="vendorForm.country_of_operation" 
+                               :required="isFieldRequired('country_of_operation')"
+                               placeholder="e.g., United States, Pakistan"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                    </div>
+
+                    <!-- Industry Category -->
+                    <div>
+                        <label for="vendor-industry-category" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Industry Category <span x-show="isFieldRequired('industry_category')" class="text-red-500">*</span>
+                        </label>
+                        <select id="vendor-industry-category"
+                                name="industry_category"
+                                x-model="vendorForm.industry_category" 
+                                :required="isFieldRequired('industry_category')"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="">Select Industry</option>
+                            <option value="cloud_provider">Cloud Provider</option>
+                            <option value="software_vendor">Software Vendor</option>
+                            <option value="consulting">Consulting</option>
+                            <option value="managed_services">Managed Services</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+
+                    <!-- Ownership Type -->
+                    <div>
+                        <label for="vendor-ownership-type" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Ownership Type <span x-show="isFieldRequired('ownership_type')" class="text-red-500">*</span>
+                        </label>
+                        <select id="vendor-ownership-type"
+                                name="ownership_type"
+                                x-model="vendorForm.ownership_type" 
+                                :required="isFieldRequired('ownership_type')"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                            <option value="">Select Type</option>
+                            <option value="local">Local</option>
+                            <option value="foreign">Foreign</option>
+                        </select>
+                    </div>
+
+                    <!-- Hosting Locations -->
+                    <div class="md:col-span-2">
+                        <label for="vendor-hosting-locations" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Hosting Locations <span x-show="isFieldRequired('hosting_locations')" class="text-red-500">*</span>
+                        </label>
+                        <textarea id="vendor-hosting-locations"
+                                  name="hosting_locations"
+                                  x-model="vendorForm.hosting_locations" 
+                                  :required="isFieldRequired('hosting_locations')"
+                                  rows="3"
+                                  placeholder="e.g., AWS US-East, Azure Europe, On-premise Data Center"
+                                  class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"></textarea>
+                    </div>
+
+                    <!-- POCs Section (Edit mode only) -->
+                    <div x-show="showEditModal" class="md:col-span-2">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                Points of Contact (POCs)
+                            </label>
+                            <button type="button" @click="addNewPOC()"
+                                    class="px-3 py-1.5 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 flex items-center">
+                                <i class="fas fa-plus mr-1"></i>
+                                Add POC
+                            </button>
+                        </div>
+                        <div class="space-y-3">
+                            <template x-for="(poc, index) in vendorForm.pocs" :key="poc.id || index">
+                                <div class="p-4 bg-gray-50 dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Name</label>
+                                            <input type="text" 
+                                                   :id="'poc-name-' + index"
+                                                   :name="'pocs[' + index + '][name]'"
+                                                   x-model="poc.name"
+                                                   placeholder="POC Name"
+                                                   required
+                                                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                        </div>
+                                        <div>
+                                            <label :for="'poc-email-' + index" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Email</label>
+                                            <input type="email" 
+                                                   :id="'poc-email-' + index"
+                                                   :name="'pocs[' + index + '][email]'"
+                                                   x-model="poc.email"
+                                                   placeholder="poc@example.com"
+                                                   required
+                                                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                        </div>
+                                        <div>
+                                            <label :for="'poc-phone-' + index" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Phone (Optional)</label>
+                                            <input type="text" 
+                                                   :id="'poc-phone-' + index"
+                                                   :name="'pocs[' + index + '][phone]'"
+                                                   x-model="poc.phone"
+                                                   placeholder="+1234567890"
+                                                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                        </div>
+                                        <div>
+                                            <label :for="'poc-title-' + index" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Title (Optional)</label>
+                                            <input type="text" 
+                                                   :id="'poc-title-' + index"
+                                                   :name="'pocs[' + index + '][title]'"
+                                                   x-model="poc.title"
+                                                   placeholder="e.g., Security Manager"
+                                                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center justify-between mt-3 pt-3 border-t border-gray-200 dark:border-slate-600">
+                                        <div class="flex items-center space-x-4">
+                                            <label class="flex items-center cursor-pointer">
+                                                <input type="checkbox" 
+                                                       x-model="poc.is_primary"
+                                                       @change="updatePrimaryPOC(index)"
+                                                       class="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600">
+                                                <span class="ml-2 text-sm text-slate-700 dark:text-slate-300">Primary POC</span>
+                                            </label>
+                                            <label class="flex items-center cursor-pointer">
+                                                <input type="checkbox" 
+                                                       x-model="poc.is_active"
+                                                       class="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600">
+                                                <span class="ml-2 text-sm text-slate-700 dark:text-slate-300">Active</span>
+                                            </label>
+                                        </div>
+                                        <button type="button" @click="removePOC(index)"
+                                                class="p-2 text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
+                                            <i class="fas fa-trash text-sm"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                            <div x-show="vendorForm.pocs.length === 0" class="text-center py-4 text-sm text-slate-500 dark:text-slate-400 border border-dashed border-gray-300 dark:border-slate-600 rounded-lg">
+                                No POCs added. Click "Add POC" to add one.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Error Message -->
+                <div x-show="formError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="formError"></p>
+                </div>
+
+                <!-- Form Actions -->
+                <div class="flex items-center justify-end space-x-4 pt-6 border-t-2 border-gray-200/50 dark:border-slate-700/50">
+                    <button type="button" @click="closeModal()" 
+                            class="px-6 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-200 dark:border-slate-600 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-600 hover:scale-105 transition-all duration-200 shadow-sm hover:shadow-md">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving"
+                            class="px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 rounded-xl hover:shadow-xl hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transition-all duration-200 shadow-lg">
+                        <span x-show="!saving">Save Vendor</span>
+                        <span x-show="saving" class="flex items-center space-x-2">
+                            <i class="fas fa-spinner fa-spin"></i>
+                            <span>Saving...</span>
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- View Vendor Modal -->
+    <div x-show="showViewModal" 
+         x-cloak
+         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         @click.self="showViewModal = false">
+        <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200/50 dark:border-slate-700/50">
+            <div class="p-6 border-b-2 border-gray-200/50 dark:border-slate-700/50 bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/30 dark:to-slate-800/30">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
+                            <i class="fas fa-eye text-white"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">Vendor Details</h2>
+                    </div>
+                    <button @click="showViewModal = false" class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div x-show="selectedVendor" class="p-6 space-y-6">
+                <!-- Vendor Info Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Company Name</label>
+                        <p class="text-base font-semibold text-slate-900 dark:text-slate-100" x-text="selectedVendor?.company_name"></p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">CRV ID</label>
+                        <p class="text-base font-mono text-slate-900 dark:text-slate-100" x-text="selectedVendor?.cyber_risk_vendor_id"></p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Domain Name</label>
+                        <p class="text-base text-slate-900 dark:text-slate-100" x-text="selectedVendor?.domain_name"></p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Website</label>
+                        <a :href="selectedVendor?.company_website" target="_blank" 
+                           class="text-base text-blue-600 dark:text-blue-400 hover:underline" x-text="selectedVendor?.company_website"></a>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Project Name</label>
+                        <p class="text-base text-slate-900 dark:text-slate-100" x-text="selectedVendor?.project_name"></p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-500 dark:text-slate-400 mb-2">Status</label>
+                        <span class="px-3.5 py-1.5 rounded-full text-sm font-bold border-2 shadow-sm"
+                              :class="{
+                                  'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'completed',
+                                  'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'pending' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'draft',
+                                  'bg-gradient-to-r from-blue-100 to-blue-50 dark:from-blue-900/40 dark:to-blue-800/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'in_progress' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'sent',
+                                  'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'rejected' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'declined' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'expired',
+                                  'bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-900/40 dark:to-purple-800/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'sent'
+                              }"
+                              x-text="selectedVendor?.questionnaire_status || selectedVendor?.status"></span>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-500 dark:text-slate-400 mb-2">Risk Level</label>
+                        <span class="px-3.5 py-1.5 rounded-full text-sm font-bold shadow-sm"
+                              :class="{
+                                  'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300': selectedVendor?.risk_level === 'low' && getRiskLevelDisplay(selectedVendor) !== '-',
+                                  'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300': selectedVendor?.risk_level === 'medium' && getRiskLevelDisplay(selectedVendor) !== '-',
+                                  'bg-gradient-to-r from-orange-100 to-orange-50 dark:from-orange-900/40 dark:to-orange-800/40 text-orange-700 dark:text-orange-300': selectedVendor?.risk_level === 'high' && getRiskLevelDisplay(selectedVendor) !== '-',
+                                  'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300': selectedVendor?.risk_level === 'critical' && getRiskLevelDisplay(selectedVendor) !== '-',
+                                  'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400': getRiskLevelDisplay(selectedVendor) === '-'
+                              }"
+                              x-text="getRiskLevelDisplay(selectedVendor)"></span>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Risk Score</label>
+                        <p class="text-base font-semibold text-slate-900 dark:text-slate-100" x-text="getRiskScoreDisplay(selectedVendor)"></p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Compliance Score</label>
+                        <p class="text-base font-semibold text-slate-900 dark:text-slate-100" x-text="getComplianceScoreDisplay(selectedVendor)"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function vendorsPage() {
+    return {
+        loading: false,
+        vendors: [],
+        totalCount: 0,
+        currentPage: 1,
+        pageSize: 20,
+        totalPages: 1,
+        filters: {
+            search: '',
+            status: '',
+            risk_level: ''
+        },
+        showAddModal: false,
+        showEditModal: false,
+        showViewModal: false,
+        showCustomCategory: false,
+        selectedVendor: null,
+        saving: false,
+        formError: '',
+        vendorForm: {
+            company_name: '',
+            domain_name: '',
+            company_website: '',
+            contact_person_name: '',
+            contact_person_email: '',
+            project_name: '',
+            projects: [],
+            project_category: '',
+            custom_category: '',
+            country_of_operation: '',
+            industry_category: '',
+            ownership_type: '',
+            hosting_locations: '',
+            assessment_deadline: '',
+            pocs: []
+        },
+        fieldRequirements: {},
+
+        pollingInterval: null,
+        userRole: '',
+        
+        async init() {
+            await this.loadUserRole();
+            await this.loadFieldRequirements();
+            await this.loadVendors();
+            
+            // Real-time polling for vendor updates (every 2 minutes)
+            // Only poll if page is visible (not in background tab)
+            const POLLING_INTERVAL = 120000; // 2 minutes (120000 ms)
+            
+            this.pollingInterval = setInterval(async () => {
+                // Only poll if page is visible
+                if (!document.hidden) {
+                    console.log('[Vendor Polling] Auto-refreshing vendor list...');
+                    await this.loadVendors();
+                } else {
+                    console.log('[Vendor Polling] Page is hidden, skipping refresh');
+                }
+            }, POLLING_INTERVAL);
+            
+            // Also listen for page visibility changes
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && this.pollingInterval) {
+                    console.log('[Vendor Polling] Page became visible, refreshing vendor list...');
+                    this.loadVendors();
+                }
+            });
+        },
+        
+        async loadUserRole() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/auth/users/me/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                if (response.ok) {
+                    const user = await response.json();
+                    this.userRole = user.role || '';
+                }
+            } catch (error) {
+                console.error('Error loading user role:', error);
+            }
+        },
+
+        async loadFieldRequirements() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/vendors/field-requirements/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.fieldRequirements = data.field_requirements || {};
+                }
+            } catch (error) {
+                console.error('Error loading field requirements:', error);
+                // Default to all required if API fails
+                this.fieldRequirements = {
+                    company_name: true, domain_name: true, company_website: true,
+                    contact_person_name: true, contact_person_email: true,
+                    project_name: true, project_category: true, custom_category: false,
+                    country_of_operation: true, industry_category: true, ownership_type: true,
+                    hosting_locations: false, assessment_deadline: false
+                };
+            }
+        },
+
+        isFieldRequired(fieldName) {
+            return this.fieldRequirements[fieldName] === true;
+        },
+
+        async loadVendors() {
+            // Log when loadVendors is called (with stack trace to see caller)
+            const caller = new Error().stack?.split('\n')[2]?.trim() || 'unknown';
+            console.log(`[Vendor Load] loadVendors() called from: ${caller}`);
+            
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                let url = `/api/vendors/?page=${this.currentPage}&page_size=${this.pageSize}`;
+                
+                if (this.filters.search) {
+                    url += `&search=${encodeURIComponent(this.filters.search)}`;
+                }
+                if (this.filters.status) {
+                    url += `&status=${this.filters.status}`;
+                }
+                if (this.filters.risk_level) {
+                    url += `&risk_level=${this.filters.risk_level}`;
+                }
+
+                console.log(`[Vendor Load] Fetching vendors from: ${url}`);
+                const startTime = Date.now();
+                
+                const response = await fetch(url, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                const duration = Date.now() - startTime;
+                console.log(`[Vendor Load] Response received in ${duration}ms - Status: ${response.status}`);
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const newVendors = data.results || [];
+                    
+                    // Update existing vendors with new data (preserve UI state)
+                    newVendors.forEach(newVendor => {
+                        const existingVendor = this.vendors.find(v => v.id === newVendor.id);
+                        if (existingVendor) {
+                            // Update scores and risk level with visual feedback
+                            const riskScoreChanged = existingVendor.questionnaire_risk_score !== newVendor.questionnaire_risk_score ||
+                                                   existingVendor.risk_score !== newVendor.risk_score;
+                            const complianceScoreChanged = existingVendor.questionnaire_compliance_score !== newVendor.questionnaire_compliance_score ||
+                                                          existingVendor.compliance_score !== newVendor.compliance_score;
+                            const riskLevelChanged = existingVendor.risk_level !== newVendor.risk_level;
+                            
+                            // Update all fields
+                            Object.assign(existingVendor, newVendor);
+                            
+                            // Add visual feedback for score updates
+                            if (riskScoreChanged || complianceScoreChanged || riskLevelChanged) {
+                                existingVendor._justUpdated = true;
+                                setTimeout(() => {
+                                    existingVendor._justUpdated = false;
+                                }, 2000);
+                            }
+                        }
+                    });
+                    
+                    // Add new vendors that don't exist yet
+                    const existingIds = this.vendors.map(v => v.id);
+                    const newVendorsToAdd = newVendors.filter(v => !existingIds.includes(v.id));
+                    this.vendors = [...this.vendors.filter(v => newVendors.some(nv => nv.id === v.id)), ...newVendorsToAdd];
+                    
+                    this.totalCount = data.count || 0;
+                    this.totalPages = Math.ceil(this.totalCount / this.pageSize);
+                    console.log(`[Vendor Load] Successfully loaded ${newVendors.length} vendors (Total: ${this.totalCount}, Page: ${this.currentPage}/${this.totalPages})`);
+                } else if (response.status === 401) {
+                    // Token expired or invalid - try to refresh
+                    const refreshToken = localStorage.getItem('refresh_token');
+                    if (refreshToken) {
+                        try {
+                            const refreshResponse = await fetch('/api/auth/login/refresh/', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({ refresh: refreshToken })
+                            });
+                            
+                            if (refreshResponse.ok) {
+                                const refreshData = await refreshResponse.json();
+                                localStorage.setItem('access_token', refreshData.access);
+                                // Retry loading vendors
+                                await this.loadVendors();
+                                return;
+                            }
+                        } catch (refreshError) {
+                            console.error('[Vendor Load] Error refreshing token:', refreshError);
+                        }
+                    }
+                    console.warn('[Vendor Load] Unauthorized - redirecting to login');
+                    window.location.href = '/login/';
+                } else {
+                    console.error(`[Vendor Load] Failed with status ${response.status}`);
+                }
+            } catch (error) {
+                console.error('[Vendor Load] Error loading vendors:', error);
+            } finally {
+                this.loading = false;
+                console.log('[Vendor Load] loadVendors() completed');
+            }
+        },
+
+        async saveVendor() {
+            this.saving = true;
+            this.formError = '';
+            
+            try {
+                const token = localStorage.getItem('access_token');
+                const url = this.showEditModal 
+                    ? `/api/vendors/${this.selectedVendor.id}/`
+                    : '/api/vendors/';
+                
+                const method = this.showEditModal ? 'PUT' : 'POST';
+                
+                // Clean up form data before sending
+                const formData = { ...this.vendorForm };
+                
+                // Handle projects array
+                if (this.showEditModal) {
+                    // In edit mode, send projects array and filter out empty projects
+                    formData.projects = (formData.projects || []).filter(p => p && p.trim() !== '');
+                    // Also set project_name to first project for backward compatibility
+                    if (formData.projects.length > 0) {
+                        formData.project_name = formData.projects[0];
+                    }
+                } else {
+                    // In add mode, if project_name is provided, add it to projects array
+                    if (formData.project_name && formData.project_name.trim() !== '') {
+                        formData.projects = [formData.project_name];
+                    } else {
+                        formData.projects = [];
+                    }
+                }
+                
+                // Remove custom_category if project_category is not 'custom'
+                if (formData.project_category !== 'custom') {
+                    formData.custom_category = '';
+                }
+                
+                // Remove empty strings for optional fields
+                if (!formData.hosting_locations) {
+                    formData.hosting_locations = '';
+                }
+                
+                // Remove assessment_deadline if empty (not needed)
+                if (!formData.assessment_deadline || formData.assessment_deadline.trim() === '') {
+                    delete formData.assessment_deadline;
+                }
+                
+                // Handle POCs separately for edit mode
+                let pocsToUpdate = [];
+                if (this.showEditModal) {
+                    pocsToUpdate = formData.pocs || [];
+                    delete formData.pocs; // Remove from main form data
+                }
+                
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                if (response.ok) {
+                    const updatedVendor = await response.json();
+                    
+                    // Update POCs if in edit mode (always call to handle deletions too)
+                    if (this.showEditModal) {
+                        await this.updateVendorPOCs(updatedVendor.id, pocsToUpdate);
+                    }
+                    
+                    this.closeModal();
+                    await this.loadVendors();
+                } else {
+                    let data;
+                    try {
+                        data = await response.json();
+                    } catch (e) {
+                        data = { detail: `Server error: ${response.status} ${response.statusText}` };
+                    }
+                    
+                    console.error('Error response:', data);
+                    console.error('Form data sent:', formData);
+                    
+                    // Handle validation errors
+                    if (data.error) {
+                        this.formError = data.error;
+                    } else if (data.detail) {
+                        this.formError = data.detail;
+                    } else if (typeof data === 'object') {
+                        // Handle field-level errors
+                        const errorMessages = [];
+                        for (const [field, errors] of Object.entries(data)) {
+                            if (Array.isArray(errors)) {
+                                errorMessages.push(`${field}: ${errors.join(', ')}`);
+                            } else if (typeof errors === 'string') {
+                                errorMessages.push(`${field}: ${errors}`);
+                            } else if (typeof errors === 'object' && errors !== null) {
+                                // Handle nested errors
+                                for (const [subField, subErrors] of Object.entries(errors)) {
+                                    if (Array.isArray(subErrors)) {
+                                        errorMessages.push(`${field}.${subField}: ${subErrors.join(', ')}`);
+                                    }
+                                }
+                            }
+                        }
+                        this.formError = errorMessages.length > 0 
+                            ? errorMessages.join('; ') 
+                            : 'Failed to save vendor. Please check all required fields.';
+                    } else {
+                        this.formError = 'Failed to save vendor. Please check all required fields.';
+                    }
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while saving the vendor';
+                console.error('Error saving vendor:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async viewVendor(id) {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/vendors/${id}/`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    this.selectedVendor = await response.json();
+                    this.showViewModal = true;
+                }
+            } catch (error) {
+                console.error('Error loading vendor:', error);
+            }
+        },
+
+        async editVendor(vendor) {
+            this.selectedVendor = vendor;
+            // Initialize projects array - use projects if available, otherwise use project_name
+            let projects = [];
+            if (vendor.projects && Array.isArray(vendor.projects) && vendor.projects.length > 0) {
+                projects = [...vendor.projects];
+            } else if (vendor.project_name) {
+                // For backward compatibility, if projects is empty but project_name exists
+                projects = [vendor.project_name];
+            }
+            
+            // Load POCs for this vendor
+            let pocs = [];
+            if (vendor.pocs && Array.isArray(vendor.pocs) && vendor.pocs.length > 0) {
+                pocs = vendor.pocs.map(poc => ({
+                    id: poc.id,
+                    name: poc.name || '',
+                    email: poc.email || '',
+                    phone: poc.phone || '',
+                    title: poc.title || '',
+                    is_primary: poc.is_primary || false,
+                    is_active: poc.is_active !== undefined ? poc.is_active : true
+                }));
+            } else {
+                // If no POCs, try to load them from API
+                try {
+                    const token = localStorage.getItem('access_token');
+                    const response = await fetch(`/api/vendors/pocs/?vendor_id=${vendor.id}`, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    });
+                    if (response.ok) {
+                        const data = await response.json();
+                        pocs = (data.results || data || []).map(poc => ({
+                            id: poc.id,
+                            name: poc.name || '',
+                            email: poc.email || '',
+                            phone: poc.phone || '',
+                            title: poc.title || '',
+                            is_primary: poc.is_primary || false,
+                            is_active: poc.is_active !== undefined ? poc.is_active : true
+                        }));
+                    }
+                } catch (error) {
+                    console.error('Error loading POCs:', error);
+                }
+            }
+            
+            this.vendorForm = {
+                company_name: vendor.company_name || '',
+                domain_name: vendor.domain_name || '',
+                company_website: vendor.company_website || '',
+                contact_person_name: vendor.contact_person_name || '',
+                contact_person_email: vendor.contact_person_email || '',
+                project_name: vendor.project_name || '',
+                projects: projects,
+                project_category: vendor.project_category || '',
+                custom_category: vendor.custom_category || '',
+                country_of_operation: vendor.country_of_operation || '',
+                industry_category: vendor.industry_category || '',
+                ownership_type: vendor.ownership_type || '',
+                hosting_locations: vendor.hosting_locations || '',
+                pocs: pocs
+            };
+            this.showCustomCategory = vendor.project_category === 'custom';
+            this.showEditModal = true;
+        },
+
+        addNewProject() {
+            if (!this.vendorForm.projects) {
+                this.vendorForm.projects = [];
+            }
+            this.vendorForm.projects.push('');
+        },
+
+        removeProject(index) {
+            if (this.vendorForm.projects && this.vendorForm.projects.length > index) {
+                this.vendorForm.projects.splice(index, 1);
+            }
+        },
+
+        addNewPOC() {
+            if (!this.vendorForm.pocs) {
+                this.vendorForm.pocs = [];
+            }
+            this.vendorForm.pocs.push({
+                id: null,
+                name: '',
+                email: '',
+                phone: '',
+                title: '',
+                is_primary: false,
+                is_active: true
+            });
+        },
+
+        removePOC(index) {
+            if (this.vendorForm.pocs && this.vendorForm.pocs.length > index) {
+                this.vendorForm.pocs.splice(index, 1);
+            }
+        },
+
+        updatePrimaryPOC(selectedIndex) {
+            // If setting a POC as primary, unset others
+            if (this.vendorForm.pocs[selectedIndex].is_primary) {
+                this.vendorForm.pocs.forEach((poc, index) => {
+                    if (index !== selectedIndex) {
+                        poc.is_primary = false;
+                    }
+                });
+            }
+        },
+
+        async deleteVendor(id) {
+            if (!confirm('Are you sure you want to delete this vendor?')) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/vendors/${id}/`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    await this.loadVendors();
+                } else {
+                    alert('Failed to delete vendor');
+                }
+            } catch (error) {
+                console.error('Error deleting vendor:', error);
+                alert('An error occurred while deleting the vendor');
+            }
+        },
+
+        async updateVendorPOCs(vendorId, pocs) {
+            const token = localStorage.getItem('access_token');
+            
+            console.log(`[POC Update] Starting update for vendor ${vendorId} with ${pocs.length} POCs`);
+            
+            // Ensure pocs is an array
+            if (!Array.isArray(pocs)) {
+                console.warn('[POC Update] pocs is not an array, converting to array');
+                pocs = [];
+            }
+            
+            // Get existing POCs
+            try {
+                const pocUrl = `/api/vendors/pocs/?vendor_id=${vendorId}`;
+                console.log(`[POC Update] Fetching existing POCs from: ${pocUrl}`);
+                
+                const existingResponse = await fetch(pocUrl, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                console.log(`[POC Update] Existing POCs response status: ${existingResponse.status}`);
+                
+                if (!existingResponse.ok) {
+                    const errorText = await existingResponse.text();
+                    console.error(`[POC Update] Failed to fetch existing POCs: ${existingResponse.status} ${existingResponse.statusText}`, errorText);
+                    alert(`Failed to load existing POCs. Status: ${existingResponse.status}. Check console for details.`);
+                    return;
+                }
+                
+                const existingData = await existingResponse.json();
+                const existingPOCs = existingData.results || existingData || [];
+                const existingPOCIds = existingPOCs.map(p => p.id);
+                
+                console.log(`[POC Update] Found ${existingPOCs.length} existing POCs:`, existingPOCIds);
+                
+                // Filter out empty POCs (new POCs without name/email)
+                const validPOCs = pocs.filter(poc => poc.name && poc.name.trim() && poc.email && poc.email.trim());
+                console.log(`[POC Update] Processing ${validPOCs.length} valid POCs out of ${pocs.length} total`);
+                
+                let successCount = 0;
+                let errorCount = 0;
+                
+                // Update or create POCs
+                for (const poc of validPOCs) {
+                    try {
+                        if (poc.id && existingPOCIds.includes(poc.id)) {
+                            // Update existing POC
+                            console.log(`[POC Update] Updating POC ${poc.id}:`, poc);
+                            const updateUrl = `/api/vendors/pocs/${poc.id}/`;
+                            const updateResponse = await fetch(updateUrl, {
+                                method: 'PUT',
+                                headers: {
+                                    'Authorization': `Bearer ${token}`,
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({
+                                    vendor_id: vendorId,
+                                    name: poc.name.trim(),
+                                    email: poc.email.trim(),
+                                    phone: (poc.phone || '').trim(),
+                                    title: (poc.title || '').trim(),
+                                    is_primary: poc.is_primary || false,
+                                    is_active: poc.is_active !== undefined ? poc.is_active : true
+                                })
+                            });
+                            
+                            if (updateResponse.ok) {
+                                console.log(`[POC Update] Successfully updated POC ${poc.id}`);
+                                successCount++;
+                            } else {
+                                const errorData = await updateResponse.json().catch(() => ({}));
+                                console.error(`[POC Update] Failed to update POC ${poc.id}:`, updateResponse.status, errorData);
+                                errorCount++;
+                            }
+                        } else if (!poc.id) {
+                            // Create new POC
+                            console.log(`[POC Update] Creating new POC:`, poc);
+                            const createUrl = '/api/vendors/pocs/';
+                            const createResponse = await fetch(createUrl, {
+                                method: 'POST',
+                                headers: {
+                                    'Authorization': `Bearer ${token}`,
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({
+                                    vendor_id: vendorId,
+                                    name: poc.name.trim(),
+                                    email: poc.email.trim(),
+                                    phone: (poc.phone || '').trim(),
+                                    title: (poc.title || '').trim(),
+                                    is_primary: poc.is_primary || false,
+                                    is_active: poc.is_active !== undefined ? poc.is_active : true
+                                })
+                            });
+                            
+                            if (createResponse.ok) {
+                                const createdPOC = await createResponse.json();
+                                console.log(`[POC Update] Successfully created POC ${createdPOC.id}`);
+                                successCount++;
+                            } else {
+                                const errorData = await createResponse.json().catch(() => ({}));
+                                console.error(`[POC Update] Failed to create POC:`, createResponse.status, errorData);
+                                errorCount++;
+                            }
+                        }
+                    } catch (error) {
+                        console.error(`[POC Update] Error processing POC:`, poc, error);
+                        errorCount++;
+                    }
+                }
+                
+                // Delete POCs that are no longer in the list
+                const newPOCIds = validPOCs.filter(p => p.id).map(p => p.id);
+                const pocsToDelete = existingPOCs.filter(p => !newPOCIds.includes(p.id));
+                console.log(`[POC Update] Deleting ${pocsToDelete.length} POCs that are no longer in the list`);
+                
+                for (const existingPOC of pocsToDelete) {
+                    try {
+                        const deleteUrl = `/api/vendors/pocs/${existingPOC.id}/`;
+                        console.log(`[POC Update] Deleting POC ${existingPOC.id}`);
+                        const deleteResponse = await fetch(deleteUrl, {
+                            method: 'DELETE',
+                            headers: {
+                                'Authorization': `Bearer ${token}`
+                            }
+                        });
+                        
+                        if (deleteResponse.ok) {
+                            console.log(`[POC Update] Successfully deleted POC ${existingPOC.id}`);
+                        } else {
+                            console.error(`[POC Update] Failed to delete POC ${existingPOC.id}:`, deleteResponse.status, deleteResponse.statusText);
+                            errorCount++;
+                        }
+                    } catch (error) {
+                        console.error(`[POC Update] Error deleting POC ${existingPOC.id}:`, error);
+                        errorCount++;
+                    }
+                }
+                
+                console.log(`[POC Update] Completed - Success: ${successCount}, Errors: ${errorCount}`);
+                
+                if (errorCount > 0) {
+                    alert(`POC update completed with ${errorCount} error(s). ${successCount} POC(s) saved successfully. Check console for details.`);
+                } else {
+                    console.log(`[POC Update] All POCs saved successfully!`);
+                }
+            } catch (error) {
+                console.error('[POC Update] Fatal error updating POCs:', error);
+                alert('Failed to update POCs. Please check the console for details.');
+            }
+        },
+
+        closeModal() {
+            this.showAddModal = false;
+            this.showEditModal = false;
+            this.formError = '';
+            this.vendorForm = {
+                company_name: '',
+                domain_name: '',
+                company_website: '',
+                contact_person_name: '',
+                contact_person_email: '',
+                project_name: '',
+                projects: [],
+                project_category: '',
+                custom_category: '',
+                country_of_operation: '',
+                industry_category: '',
+                ownership_type: '',
+                hosting_locations: '',
+                pocs: []
+            };
+            this.showCustomCategory = false;
+            this.selectedVendor = null;
+        },
+
+        nextPage() {
+            if (this.currentPage < this.totalPages) {
+                this.currentPage++;
+                this.loadVendors();
+            }
+        },
+
+        previousPage() {
+            if (this.currentPage > 1) {
+                this.currentPage--;
+                this.loadVendors();
+            }
+        },
+        
+        
+        handleRiskScoreUpdate(data) {
+            // Update vendor in list if it exists
+            const vendor = this.vendors.find(v => v.id === data.vendor_id);
+            if (vendor) {
+                vendor.risk_score = data.risk_score;
+                vendor.risk_level = data.risk_level;
+                vendor.compliance_score = data.compliance_score;
+                vendor.questionnaire_risk_score = data.risk_score;
+                vendor.questionnaire_compliance_score = data.compliance_score;
+                
+                // Highlight the updated vendor
+                vendor._justUpdated = true;
+                setTimeout(() => {
+                    vendor._justUpdated = false;
+                }, 2000);
+            }
+        },
+        
+        // Helper function to display risk level with dash for in_progress/expired assessments
+        getRiskLevelDisplay(vendor) {
+            if (!vendor) return '-';
+            const status = vendor.questionnaire_status || vendor.status;
+            
+            // Show dash for in_progress or expired assessments
+            if (status === 'in_progress' || status === 'expired') {
+                return '-';
+            }
+            
+            // Otherwise show the risk level
+            return vendor.risk_level || '-';
+        },
+        
+        // Helper function to display risk score - show score if exists, dash only for first-time or expired
+        getRiskScoreDisplay(vendor) {
+            if (!vendor) return '-';
+            const status = vendor.questionnaire_status || vendor.status;
+            const riskScore = vendor.questionnaire_risk_score !== undefined && vendor.questionnaire_risk_score !== null 
+                ? vendor.questionnaire_risk_score 
+                : (vendor.risk_score !== null && vendor.risk_score !== undefined ? vendor.risk_score : null);
+            
+            // If expired, always show dash
+            if (status === 'expired') {
+                return '-';
+            }
+            
+            // If in_progress and no score (first-time), show dash
+            if (status === 'in_progress' && (riskScore === null || riskScore === undefined)) {
+                return '-';
+            }
+            
+            // If we have a score, show it (even if new assessment is in_progress)
+            if (riskScore !== null && riskScore !== undefined) {
+                return riskScore.toFixed(2) + '%';
+            }
+            
+            return '-';
+        },
+        
+        // Helper function to display compliance score - show score if exists, dash only for first-time or expired
+        getComplianceScoreDisplay(vendor) {
+            if (!vendor) return '-';
+            const status = vendor.questionnaire_status || vendor.status;
+            const complianceScore = vendor.questionnaire_compliance_score !== undefined && vendor.questionnaire_compliance_score !== null 
+                ? vendor.questionnaire_compliance_score 
+                : (vendor.compliance_score !== null && vendor.compliance_score !== undefined ? vendor.compliance_score : null);
+            
+            // If expired, always show dash
+            if (status === 'expired') {
+                return '-';
+            }
+            
+            // If in_progress and no score (first-time), show dash
+            if (status === 'in_progress' && (complianceScore === null || complianceScore === undefined)) {
+                return '-';
+            }
+            
+            // If we have a score, show it (even if new assessment is in_progress)
+            if (complianceScore !== null && complianceScore !== undefined) {
+                return complianceScore.toFixed(2) + '%';
+            }
+            
+            return '-';
+        },
+        
+        // Cleanup polling on page unload
+        destroy() {
+            if (this.pollingInterval) {
+                clearInterval(this.pollingInterval);
+                this.pollingInterval = null;
+            }
+        }
+    }
+}
+</script>
+
+{% block extra_scripts %}
+{% endblock %}
+
+<style>
+[x-cloak] { display: none !important; }
+</style>
+{% endblock %}
+

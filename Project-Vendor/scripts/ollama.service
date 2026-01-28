@@ -1,0 +1,23 @@
+[Unit]
+Description=Ollama Service
+Documentation=https://ollama.com
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/ollama serve
+User=ollama
+Group=ollama
+Restart=always
+RestartSec=3
+Environment="OLLAMA_HOST=0.0.0.0:11434"
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/usr/share/ollama /tmp/ollama
+ProtectHome=true
+
+[Install]
+WantedBy=default.target
+

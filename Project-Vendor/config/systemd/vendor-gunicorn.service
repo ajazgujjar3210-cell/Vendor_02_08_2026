@@ -1,0 +1,39 @@
+# Systemd service file for Gunicorn (Django)
+# Copy to: /etc/systemd/system/vendor-gunicorn.service
+# Then run: sudo systemctl daemon-reload && sudo systemctl enable vendor-gunicorn
+
+[Unit]
+Description=Vendor Assessment Gunicorn Daemon
+Documentation=https://docs.gunicorn.org/
+Requires=network.target
+After=network.target redis.service
+
+[Service]
+Type=notify
+User=ubuntu
+Group=ubuntu
+RuntimeDirectory=vendor-assessment
+WorkingDirectory=/home/ubuntu/Vendor-Assessment/Project-Vendor
+ExecStart=/home/ubuntu/Vendor-Assessment/Project-Vendor/venv/bin/gunicorn -c config/gunicorn.conf.py config.wsgi:application
+ExecReload=/bin/kill -s HUP $MAINPID
+KillMode=mixed
+TimeoutStopSec=30
+PrivateTmp=true
+
+# Restart configuration for high availability
+Restart=always
+RestartSec=3
+StartLimitInterval=60
+StartLimitBurst=5
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+
+# Environment
+Environment="DJANGO_SETTINGS_MODULE=config.settings"
+EnvironmentFile=/home/ubuntu/Vendor-Assessment/Project-Vendor/.env
+
+[Install]
+WantedBy=multi-user.target
+

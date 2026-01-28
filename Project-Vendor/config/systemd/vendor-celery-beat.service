@@ -1,0 +1,33 @@
+# Systemd service file for Celery Beat (Scheduler)
+# Copy to: /etc/systemd/system/vendor-celery-beat.service
+# Then run: sudo systemctl daemon-reload && sudo systemctl enable vendor-celery-beat
+
+[Unit]
+Description=Vendor Assessment Celery Beat Scheduler
+Documentation=https://docs.celeryq.dev/
+Requires=network.target redis.service vendor-celery.service
+After=network.target redis.service vendor-celery.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/Vendor-Assessment/Project-Vendor
+ExecStart=/home/ubuntu/Vendor-Assessment/Project-Vendor/venv/bin/celery -A config beat \
+    --loglevel=info \
+    --logfile=/home/ubuntu/Vendor-Assessment/Project-Vendor/logs/celery-beat.log \
+    --pidfile=/home/ubuntu/Vendor-Assessment/Project-Vendor/logs/celery-beat.pid
+
+# Restart configuration
+Restart=always
+RestartSec=10
+StartLimitInterval=60
+StartLimitBurst=3
+
+# Environment
+Environment="DJANGO_SETTINGS_MODULE=config.settings"
+EnvironmentFile=/home/ubuntu/Vendor-Assessment/Project-Vendor/.env
+
+[Install]
+WantedBy=multi-user.target
+

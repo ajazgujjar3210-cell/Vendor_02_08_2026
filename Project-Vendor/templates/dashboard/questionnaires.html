@@ -1,0 +1,922 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+
+{% block title %}Questionnaires - CXOC - Vendor Assessment{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="questionnairesPage()" 
+     x-init="
+         // Explicitly hide all modals on initialization to prevent flash
+         showConfirmationModal = false;
+         showCreateModal = false;
+         showSendConfirmationModal = false;
+         showEditDeadlineModal = false;
+     "
+     class="space-y-6">
+    <!-- Confirmation Modal -->
+    <div x-show="showConfirmationModal" 
+         x-cloak
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm"
+         @click.self="showConfirmationModal = false">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-8 transform transition-all"
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100">
+            <!-- Success State -->
+            <div x-show="confirmationModalType === 'success'">
+                <div class="text-center mb-6">
+                    <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 shadow-lg flex items-center justify-center">
+                        <i class="fas fa-check text-white text-3xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Email Sent Successfully</h2>
+                    <div class="w-16 h-1 bg-gradient-to-r from-emerald-400 to-emerald-600 mx-auto rounded-full"></div>
+                </div>
+                <div class="space-y-4 mb-6">
+                    <p class="text-base text-slate-700 dark:text-slate-300 text-center">
+                        The questionnaire email has been successfully delivered to <strong class="text-emerald-600 dark:text-emerald-400" x-text="confirmationVendorName || 'the vendor'"></strong>.
+                    </p>
+                </div>
+                <button @click="showConfirmationModal = false"
+                        class="w-full px-6 py-3 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-semibold rounded-lg hover:from-emerald-600 hover:to-emerald-700 shadow-lg transition-all duration-200">
+                    <i class="fas fa-check mr-2"></i>OK
+                </button>
+            </div>
+
+            <!-- Error State -->
+            <div x-show="confirmationModalType === 'error'"
+                 x-cloak>
+                <div class="text-center mb-6">
+                    <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-red-400 to-red-600 shadow-lg flex items-center justify-center">
+                        <i class="fas fa-exclamation-triangle text-white text-3xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Email Delivery Failed</h2>
+                    <div class="w-16 h-1 bg-gradient-to-r from-red-400 to-red-600 mx-auto rounded-full"></div>
+                </div>
+                <div class="space-y-4 mb-6">
+                    <p class="text-base text-slate-700 dark:text-slate-300 text-center">
+                        The questionnaire email could not be sent to <strong class="text-red-600 dark:text-red-400" x-text="confirmationVendorName || 'the vendor'"></strong>.
+                    </p>
+                    <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                        <p class="text-sm text-red-800 dark:text-red-400 text-center" x-text="confirmationErrorMessage || 'An error occurred while sending the email.'"></p>
+                    </div>
+                </div>
+                <button @click="showConfirmationModal = false"
+                        class="w-full px-6 py-3 bg-gradient-to-r from-red-500 to-red-600 text-white font-semibold rounded-lg hover:from-red-600 hover:to-red-700 shadow-lg transition-all duration-200">
+                    <i class="fas fa-times mr-2"></i>Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Send Questionnaire Confirmation Modal -->
+    <template x-if="showSendConfirmationModal">
+        <div x-cloak
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm"
+             @click.self="showSendConfirmationModal = false">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-8 transform transition-all"
+                 x-transition:enter="transition ease-out duration-300"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100">
+                <div class="text-center mb-6">
+                    <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-[#00C8FF] to-[#0066FF] shadow-lg flex items-center justify-center">
+                        <i class="fas fa-paper-plane text-white text-3xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Send Questionnaire</h2>
+                    <div class="w-16 h-1 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] mx-auto rounded-full"></div>
+                </div>
+                <div class="space-y-4 mb-6">
+                    <p class="text-base text-slate-700 dark:text-slate-300 text-center">
+                        Are you sure you want to send this questionnaire to <strong class="text-[#0066FF] dark:text-[#00C8FF]" x-text="sendConfirmationVendorName || 'the vendor'"></strong>?
+                    </p>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 text-center">
+                        An email will be sent to the vendor with the questionnaire link.
+                    </p>
+                </div>
+                <div class="flex items-center justify-center space-x-4">
+                    <button @click="showSendConfirmationModal = false"
+                            class="px-6 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600 transition-all duration-200">
+                        Cancel
+                    </button>
+                    <button @click="confirmSendQuestionnaire()"
+                            class="px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg hover:from-[#00B8E6] hover:to-[#0055E6] shadow-lg shadow-[#00C8FF]/30 transition-all duration-200">
+                        <i class="fas fa-paper-plane mr-2"></i>Send
+                    </button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Page Header -->
+    <div class="flex items-center justify-between mb-8">
+        <div class="space-y-2">
+            <div class="flex items-center space-x-3">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
+                    <i class="fas fa-file-alt text-white text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-4xl font-bold bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-white dark:via-slate-100 dark:to-white bg-clip-text text-transparent">Questionnaires</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Create and manage vendor questionnaires</p>
+                </div>
+            </div>
+        </div>
+        <button x-show="userRole !== 'view_only'"
+                @click="showCreateModal = true" 
+                class="px-6 py-3.5 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 group">
+            <i class="fas fa-plus text-sm group-hover:rotate-90 transition-transform duration-300"></i>
+            <span>Create Questionnaire</span>
+        </button>
+    </div>
+
+    <!-- Questionnaires List -->
+    <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 overflow-hidden backdrop-blur-sm">
+        <!-- Loading State -->
+        <div x-show="loading" class="p-16 text-center">
+            <div class="inline-block animate-spin rounded-full h-14 w-14 border-4 border-blue-600 border-t-transparent shadow-lg"></div>
+            <p class="text-sm font-medium text-slate-600 dark:text-slate-400 mt-5">Loading questionnaires...</p>
+        </div>
+
+        <!-- Questionnaires Cards -->
+        <div x-show="!loading && questionnaires.length > 0" class="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <template x-for="questionnaire in questionnaires" :key="questionnaire.id">
+                <div class="group bg-gradient-to-br from-white via-slate-50 to-white dark:from-slate-800 dark:via-slate-800 dark:to-slate-900 rounded-2xl border-2 border-gray-200/50 dark:border-slate-700/50 p-6 hover:shadow-2xl hover:scale-[1.02] hover:border-blue-300 dark:hover:border-blue-600 transition-all duration-300 relative overflow-hidden">
+                    <!-- Decorative gradient overlay -->
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-blue-500/10 via-purple-500/10 to-transparent rounded-full blur-2xl"></div>
+                    
+                    <div class="relative">
+                        <div class="flex items-start justify-between mb-5">
+                            <div class="flex-1">
+                                <div class="flex items-center space-x-3 mb-2">
+                                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
+                                        <span class="text-white text-sm font-bold uppercase" x-text="(questionnaire.title || '').charAt(0)"></span>
+                                    </div>
+                                    <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" x-text="questionnaire.title"></h3>
+                                </div>
+                                <p class="text-sm font-medium text-slate-600 dark:text-slate-400 ml-[52px]" x-text="questionnaire.vendor_name"></p>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="px-3.5 py-1.5 rounded-full text-xs font-bold border-2 shadow-sm"
+                                      :class="{
+                                          'bg-gradient-to-r from-blue-100 to-blue-50 dark:from-blue-900/40 dark:to-blue-800/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-600': questionnaire.status === 'draft',
+                                          'bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-900/40 dark:to-purple-800/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-600': questionnaire.status === 'sent',
+                                          'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600': questionnaire.status === 'in_progress',
+                                          'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600': questionnaire.status === 'completed',
+                                          'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-600': questionnaire.status === 'declined'
+                                      }"
+                                      x-text="questionnaire.status"></span>
+                                <div x-show="questionnaire.status === 'in_progress'" 
+                                     class="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center"
+                                     title="Questionnaire has been opened by vendor">
+                                    <i class="fas fa-eye text-blue-600 dark:text-blue-400 text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-4 mb-5">
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="text-slate-600 dark:text-slate-400 font-medium">Completion</span>
+                                <span class="font-bold text-slate-900 dark:text-slate-100 text-base" x-text="Math.round(questionnaire.completion_percentage || 0) + '%'"></span>
+                            </div>
+                            <div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3 shadow-inner">
+                                <div class="bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 h-3 rounded-full transition-all duration-500 shadow-lg"
+                                     :style="`width: ${questionnaire.completion_percentage || 0}%`"></div>
+                            </div>
+                            <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                                <span class="font-medium" x-text="questionnaire.responses_count + ' / ' + questionnaire.questions_count + ' questions'"></span>
+                                <div class="flex items-center space-x-2" x-show="questionnaire.deadline">
+                                    <span x-show="!isDeadlinePassed(questionnaire.deadline)" class="font-medium" x-text="'Deadline: ' + formatDate(questionnaire.deadline)"></span>
+                                    <span x-show="isDeadlinePassed(questionnaire.deadline)" class="text-red-600 dark:text-red-400 font-bold flex items-center space-x-1">
+                                        <i class="fas fa-exclamation-circle"></i>
+                                        <span>Expired</span>
+                                    </span>
+                                    <button x-show="isDeadlinePassed(questionnaire.deadline) && userRole !== 'view_only'" 
+                                            @click="openEditDeadlineModal(questionnaire)"
+                                            class="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center"
+                                            title="Edit Deadline">
+                                        <i class="fas fa-edit text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center space-x-3 pt-5 border-t-2 border-gray-200/50 dark:border-slate-700/50">
+                            <button @click="viewQuestionnaire(questionnaire.id)" 
+                                    class="flex-1 px-4 py-2.5 text-sm font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/30 hover:scale-105 transition-all duration-200 shadow-sm hover:shadow-md flex items-center justify-center space-x-2">
+                                <i class="fas fa-eye"></i>
+                                <span>View</span>
+                            </button>
+                            <button x-show="questionnaire.status === 'draft' && userRole !== 'view_only'" 
+                                    @click="sendQuestionnaire(questionnaire.id)"
+                                    class="flex-1 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-200 shadow-lg flex items-center justify-center space-x-2">
+                                <i class="fas fa-paper-plane"></i>
+                                <span>Send</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <!-- Empty State -->
+        <div x-show="!loading && questionnaires.length === 0" class="p-16 text-center">
+            <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-900/30 dark:to-purple-900/30 flex items-center justify-center mx-auto mb-6 shadow-lg">
+                <i class="fas fa-file-alt text-blue-600 dark:text-blue-400 text-3xl"></i>
+            </div>
+            <h3 class="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">No questionnaires found</h3>
+            <p class="text-sm font-medium text-slate-500 dark:text-slate-400 mb-6">Create your first questionnaire to get started</p>
+            <button @click="showCreateModal = true" 
+                    class="px-8 py-3.5 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 mx-auto">
+                <i class="fas fa-plus"></i>
+                <span>Create Questionnaire</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Create Questionnaire Modal -->
+    <div x-show="showCreateModal" 
+         x-cloak
+         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         @click.self="closeCreateModal()">
+        <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-gray-200/50 dark:border-slate-700/50">
+            <div class="p-6 border-b-2 border-gray-200/50 dark:border-slate-700/50 bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/30 dark:to-slate-800/30">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
+                            <i class="fas fa-file-alt text-white"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">Create Questionnaire</h2>
+                    </div>
+                    <button @click="closeCreateModal()" class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="createQuestionnaire()" class="p-6 space-y-6">
+                <!-- Vendor Selection -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Select Vendor *</label>
+                    <select x-model="questionnaireForm.vendor_id" required
+                            @change="onVendorChange()"
+                            class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
+                        <option value="">Select a vendor</option>
+                        <template x-for="vendor in vendors" :key="vendor.id">
+                            <option :value="vendor.id" x-text="vendor.company_name"></option>
+                        </template>
+                    </select>
+                </div>
+
+                <!-- Title -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Questionnaire Title *</label>
+                    <input type="text" x-model="questionnaireForm.title" required
+                           class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                </div>
+
+                <!-- Project Name -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Project Name *</label>
+                    <select x-model="questionnaireForm.project_name" required
+                            class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
+                        <option value="">Select a project</option>
+                        <template x-for="projectName in projectNames" :key="projectName">
+                            <option :value="projectName" x-text="projectName"></option>
+                        </template>
+                    </select>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Select from existing projects assigned to vendors</p>
+                </div>
+
+                <!-- Description -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Description</label>
+                    <textarea x-model="questionnaireForm.description" rows="3"
+                              class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md"></textarea>
+                </div>
+
+                <!-- Question Templates -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Select Question Templates *</label>
+                    <div class="border border-gray-300 dark:border-slate-600 rounded-lg p-4 max-h-64 overflow-y-auto">
+                        <template x-for="template in availableTemplates" :key="template.id">
+                            <label class="flex items-center space-x-3 p-3 hover:bg-gray-50 dark:hover:bg-slate-700 rounded-lg cursor-pointer">
+                                <input type="checkbox" 
+                                       :value="template.id"
+                                       x-model="questionnaireForm.template_ids"
+                                       class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                                <div class="flex-1">
+                                    <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="template.name"></div>
+                                    <div class="text-xs text-slate-500 dark:text-slate-400" x-text="template.category + ' • ' + template.question_count + ' questions'"></div>
+                                </div>
+                            </label>
+                        </template>
+                        <div x-show="availableTemplates.length === 0" class="text-center py-4 text-sm text-slate-500 dark:text-slate-400">
+                            No templates available. Please create templates first.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Deadline -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Deadline</label>
+                    <input type="datetime-local" x-model="questionnaireForm.deadline"
+                           class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                </div>
+
+                <!-- Error Message -->
+                <div x-show="formError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="formError"></p>
+                </div>
+
+                <!-- Form Actions -->
+                <div class="flex items-center justify-end space-x-4 pt-6 border-t-2 border-gray-200/50 dark:border-slate-700/50">
+                    <button type="button" @click="closeCreateModal()" 
+                            class="px-6 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-200 dark:border-slate-600 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-600 hover:scale-105 transition-all duration-200 shadow-sm hover:shadow-md">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving || questionnaireForm.template_ids.length === 0"
+                            class="px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 rounded-xl hover:shadow-xl hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transition-all duration-200 shadow-lg">
+                        <span x-show="!saving">Create Questionnaire</span>
+                        <span x-show="saving" class="flex items-center space-x-2">
+                            <i class="fas fa-spinner fa-spin"></i>
+                            <span>Creating...</span>
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Deadline Modal -->
+    <div x-show="showEditDeadlineModal" 
+         x-cloak
+         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         @click.self="closeEditDeadlineModal()">
+        <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-2xl max-w-md w-full border border-gray-200/50 dark:border-slate-700/50">
+            <div class="p-6 border-b-2 border-gray-200/50 dark:border-slate-700/50 bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/30 dark:to-slate-800/30">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
+                            <i class="fas fa-calendar-alt text-white"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">Edit Deadline</h2>
+                    </div>
+                    <button @click="closeEditDeadlineModal()" class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="updateDeadlineAndResend()" class="p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">New Deadline *</label>
+                    <input type="datetime-local" x-model="editDeadlineForm.deadline" required
+                           class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Set a new deadline and resend the questionnaire to the vendor.</p>
+                </div>
+
+                <div x-show="editDeadlineError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="editDeadlineError"></p>
+                </div>
+
+                <div class="flex items-center justify-end space-x-4 pt-6 border-t-2 border-gray-200/50 dark:border-slate-700/50">
+                    <button type="button" @click="closeEditDeadlineModal()" 
+                            class="px-6 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-200 dark:border-slate-600 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-600 hover:scale-105 transition-all duration-200 shadow-sm hover:shadow-md">
+                        Cancel
+                    </button>
+                    <button type="button" 
+                            @click="updateDeadlineAndResend()"
+                            :disabled="savingDeadline || !editDeadlineForm.deadline"
+                            class="px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 rounded-xl hover:shadow-xl hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transition-all duration-200 shadow-lg">
+                        <span x-show="!savingDeadline" class="flex items-center space-x-2">
+                            <i class="fas fa-paper-plane"></i>
+                            <span>Resend</span>
+                        </span>
+                        <span x-show="savingDeadline" class="flex items-center space-x-2">
+                            <i class="fas fa-spinner fa-spin"></i>
+                            <span>Sending...</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function questionnairesPage() {
+    return {
+        loading: false,
+        questionnaires: [],
+        vendors: [],
+        availableTemplates: [],
+        projectNames: [],
+        showCreateModal: false,
+        saving: false,
+        formError: '',
+        showConfirmationModal: false,
+        confirmationModalType: 'success', // 'success' or 'error'
+        confirmationVendorName: '',
+        confirmationErrorMessage: '',
+        showSendConfirmationModal: false,
+        sendConfirmationVendorName: '',
+        sendConfirmationQuestionnaireId: null,
+        showEditDeadlineModal: false,
+        savingDeadline: false,
+        editDeadlineError: '',
+        selectedQuestionnaire: null,
+        userRole: '',
+        editDeadlineForm: {
+            deadline: ''
+        },
+        questionnaireForm: {
+            vendor_id: '',
+            title: '',
+            project_name: '',
+            description: '',
+            template_ids: [],
+            deadline: ''
+        },
+
+        async init() {
+            // Explicitly ensure all modals are hidden on initialization
+            this.showConfirmationModal = false;
+            this.showCreateModal = false;
+            this.showSendConfirmationModal = false;
+            this.showEditDeadlineModal = false;
+            
+            await Promise.all([
+                this.loadQuestionnaires(),
+                this.loadVendors(),
+                this.loadTemplates(),
+                this.loadUserRole()
+                // Don't load projects on init - wait for vendor selection
+                // this.loadProjectNames()
+            ]);
+        },
+
+        async loadUserRole() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/auth/users/me/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                if (response.ok) {
+                    const user = await response.json();
+                    this.userRole = user.role || '';
+                }
+            } catch (error) {
+                console.error('Error loading user role:', error);
+            }
+        },
+
+        async loadQuestionnaires() {
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/questionnaires/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.questionnaires = data.results || [];
+                } else if (response.status === 401) {
+                    // Token expired or invalid - try to refresh
+                    const refreshToken = localStorage.getItem('refresh_token');
+                    if (refreshToken) {
+                        try {
+                            const refreshResponse = await fetch('/api/auth/login/refresh/', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({ refresh: refreshToken })
+                            });
+                            
+                            if (refreshResponse.ok) {
+                                const refreshData = await refreshResponse.json();
+                                localStorage.setItem('access_token', refreshData.access);
+                                // Retry loading questionnaires
+                                await this.loadQuestionnaires();
+                                return;
+                            }
+                        } catch (refreshError) {
+                            console.error('Error refreshing token:', refreshError);
+                        }
+                    }
+                    window.location.href = '/login/';
+                }
+            } catch (error) {
+                console.error('Error loading questionnaires:', error);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async loadVendors() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/vendors/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.vendors = data.results || [];
+                }
+            } catch (error) {
+                console.error('Error loading vendors:', error);
+            }
+        },
+
+        async loadTemplates() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/question-templates/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.availableTemplates = data.results || [];
+                }
+            } catch (error) {
+                console.error('Error loading templates:', error);
+            }
+        },
+
+        async loadProjectNames(vendorId = null) {
+            try {
+                const token = localStorage.getItem('access_token');
+                let url = '/api/vendors/project-names/';
+                
+                // Add vendor_id to URL if provided
+                if (vendorId) {
+                    url += `?vendor_id=${vendorId}`;
+                }
+                
+                const response = await fetch(url, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.projectNames = data.project_names || [];
+                }
+            } catch (error) {
+                console.error('Error loading project names:', error);
+            }
+        },
+        
+        onVendorChange() {
+            // When vendor changes, reload projects for that vendor and templates
+            if (this.questionnaireForm.vendor_id) {
+                this.loadProjectNames(this.questionnaireForm.vendor_id);
+                // Reset project_name when vendor changes
+                this.questionnaireForm.project_name = '';
+            } else {
+                // If no vendor selected, clear projects
+                this.projectNames = [];
+                this.questionnaireForm.project_name = '';
+            }
+            // Also reload templates
+            this.loadVendorTemplates();
+        },
+
+        async loadVendorTemplates() {
+            // Reload templates when vendor changes
+            await this.loadTemplates();
+        },
+
+        async createQuestionnaire() {
+            this.saving = true;
+            this.formError = '';
+
+            if (this.questionnaireForm.template_ids.length === 0) {
+                this.formError = 'Please select at least one question template';
+                this.saving = false;
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                
+                // Prepare form data
+                const formData = { ...this.questionnaireForm };
+                
+                // Convert datetime-local to ISO format with timezone
+                // This preserves the exact date/time the user selected
+                if (formData.deadline) {
+                    // datetime-local gives us YYYY-MM-DDTHH:mm format (no timezone)
+                    // We need to treat it as local time and convert to ISO with timezone
+                    // Create a Date object from the datetime-local string
+                    // The string is in local time, so we need to preserve that
+                    const dateStr = formData.deadline;
+                    // Parse the date string (YYYY-MM-DDTHH:mm)
+                    const [datePart, timePart] = dateStr.split('T');
+                    const [year, month, day] = datePart.split('-').map(Number);
+                    const [hours, minutes] = timePart.split(':').map(Number);
+                    
+                    // Create a Date object in local timezone
+                    const localDate = new Date(year, month - 1, day, hours, minutes);
+                    
+                    // Check if the date is valid
+                    if (!isNaN(localDate.getTime())) {
+                        // Convert to ISO string (this will include timezone offset)
+                        // This preserves the exact time the user selected
+                        formData.deadline = localDate.toISOString();
+                    } else {
+                        // Invalid date, remove it
+                        formData.deadline = null;
+                    }
+                } else {
+                    formData.deadline = null;
+                }
+                
+                const response = await fetch('/api/questionnaires/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                if (response.ok) {
+                    this.closeCreateModal();
+                    await this.loadQuestionnaires();
+                } else {
+                    const data = await response.json();
+                    this.formError = data.error || data.detail || 'Failed to create questionnaire';
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while creating the questionnaire';
+                console.error('Error creating questionnaire:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async sendQuestionnaire(id) {
+            // Find the questionnaire to get vendor name
+            const questionnaire = this.questionnaires.find(q => q.id === id);
+            const vendorName = questionnaire?.vendor_name || 'the vendor';
+            
+            // Show confirmation modal first
+            this.showSendConfirmationModal = true;
+            this.sendConfirmationVendorName = vendorName;
+            this.sendConfirmationQuestionnaireId = id;
+        },
+
+        async confirmSendQuestionnaire() {
+            if (!this.sendConfirmationQuestionnaireId) return;
+            
+            const id = this.sendConfirmationQuestionnaireId;
+            const vendorName = this.sendConfirmationVendorName || 'the vendor';
+            
+            // Close confirmation modal
+            this.showSendConfirmationModal = false;
+            
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/questionnaires/${id}/send/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    // Success - Force refresh questionnaires list
+                    await this.loadQuestionnaires();
+                    
+                    // Update the specific questionnaire in the list immediately
+                    const questionnaireIndex = this.questionnaires.findIndex(q => q.id === id);
+                    if (questionnaireIndex !== -1) {
+                        // Update status to 'sent' immediately
+                        this.questionnaires[questionnaireIndex].status = 'sent';
+                    }
+                    
+                    // Success
+                    this.confirmationModalType = 'success';
+                    this.confirmationVendorName = data.vendor_name || vendorName;
+                    this.confirmationErrorMessage = '';
+                    this.showConfirmationModal = true;
+                } else {
+                    // Error
+                    this.confirmationModalType = 'error';
+                    this.confirmationVendorName = data.vendor_name || vendorName;
+                    this.confirmationErrorMessage = data.error || 'Failed to send questionnaire';
+                    this.showConfirmationModal = true;
+                }
+            } catch (error) {
+                console.error('Error sending questionnaire:', error);
+                // Error
+                this.confirmationModalType = 'error';
+                this.confirmationVendorName = vendorName;
+                this.confirmationErrorMessage = 'An error occurred while sending the questionnaire';
+                this.showConfirmationModal = true;
+            } finally {
+                this.sendConfirmationQuestionnaireId = null;
+                this.sendConfirmationVendorName = '';
+            }
+        },
+
+        viewQuestionnaire(id) {
+            window.location.href = `/dashboard/questionnaires/${id}/`;
+        },
+
+        formatDate(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleDateString();
+        },
+
+        isDeadlinePassed(deadlineString) {
+            if (!deadlineString) return false;
+            const deadlineDate = new Date(deadlineString);
+            const now = new Date();
+            return deadlineDate < now;
+        },
+
+        openEditDeadlineModal(questionnaire) {
+            this.selectedQuestionnaire = questionnaire;
+            // Convert deadline to datetime-local format
+            if (questionnaire.deadline) {
+                const deadlineDate = new Date(questionnaire.deadline);
+                // Format as YYYY-MM-DDTHH:mm for datetime-local input
+                const year = deadlineDate.getFullYear();
+                const month = String(deadlineDate.getMonth() + 1).padStart(2, '0');
+                const day = String(deadlineDate.getDate()).padStart(2, '0');
+                const hours = String(deadlineDate.getHours()).padStart(2, '0');
+                const minutes = String(deadlineDate.getMinutes()).padStart(2, '0');
+                this.editDeadlineForm.deadline = `${year}-${month}-${day}T${hours}:${minutes}`;
+            } else {
+                this.editDeadlineForm.deadline = '';
+            }
+            this.editDeadlineError = '';
+            this.showEditDeadlineModal = true;
+        },
+
+        closeEditDeadlineModal() {
+            this.showEditDeadlineModal = false;
+            this.selectedQuestionnaire = null;
+            this.editDeadlineForm.deadline = '';
+            this.editDeadlineError = '';
+        },
+
+        async updateDeadlineAndResend() {
+            if (!this.selectedQuestionnaire || !this.editDeadlineForm.deadline) {
+                this.editDeadlineError = 'Please set a deadline before resending.';
+                return;
+            }
+
+            this.savingDeadline = true;
+            this.editDeadlineError = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                
+                // Prepare deadline data - convert datetime-local to ISO format
+                const dateStr = this.editDeadlineForm.deadline;
+                const [datePart, timePart] = dateStr.split('T');
+                const [year, month, day] = datePart.split('-').map(Number);
+                const [hours, minutes] = timePart.split(':').map(Number);
+                
+                const localDate = new Date(year, month - 1, day, hours, minutes);
+                if (isNaN(localDate.getTime())) {
+                    throw new Error('Invalid deadline date');
+                }
+                const deadlineValue = localDate.toISOString();
+
+                // Step 1: Update deadline
+                const updateResponse = await fetch(`/api/questionnaires/${this.selectedQuestionnaire.id}/`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        deadline: deadlineValue
+                    })
+                });
+
+                if (!updateResponse.ok) {
+                    const errorData = await updateResponse.json();
+                    throw new Error(errorData.error || errorData.detail || 'Failed to update deadline');
+                }
+
+                // Step 2: Resend questionnaire (this will send email to vendor)
+                const resendResponse = await fetch(`/api/questionnaires/${this.selectedQuestionnaire.id}/send/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                const resendData = await resendResponse.json();
+
+                if (resendResponse.ok && resendData.success) {
+                    this.closeEditDeadlineModal();
+                    await this.loadQuestionnaires();
+                    // Show success message
+                    this.confirmationModalType = 'success';
+                    this.confirmationVendorName = resendData.vendor_name || this.selectedQuestionnaire.vendor_name;
+                    this.confirmationErrorMessage = '';
+                    this.showConfirmationModal = true;
+                } else {
+                    throw new Error(resendData.error || resendData.detail || 'Failed to resend questionnaire');
+                }
+            } catch (error) {
+                this.editDeadlineError = error.message || 'An error occurred while updating deadline and resending questionnaire';
+                console.error('Error updating deadline and resending:', error);
+            } finally {
+                this.savingDeadline = false;
+            }
+        },
+
+        async downloadReport(questionnaireId) {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/questionnaires/${questionnaireId}/download_report/`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    // Get the blob from response
+                    const blob = await response.blob();
+                    
+                    // Create a temporary URL for the blob
+                    const url = window.URL.createObjectURL(blob);
+                    
+                    // Create a temporary anchor element and trigger download
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `questionnaire_report_${questionnaireId}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    
+                    // Clean up
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                } else {
+                    const data = await response.json();
+                    alert(data.error || 'Failed to download report');
+                }
+            } catch (error) {
+                console.error('Error downloading report:', error);
+                alert('An error occurred while downloading the report');
+            }
+        },
+
+        closeCreateModal() {
+            this.showCreateModal = false;
+            this.formError = '';
+            this.questionnaireForm = {
+                vendor_id: '',
+                title: '',
+                project_name: '',
+                description: '',
+                template_ids: [],
+                deadline: ''
+            };
+        }
+    }
+}
+</script>
+
+{% block extra_scripts %}
+{% endblock %}
+
+<style>
+[x-cloak] { display: none !important; }
+</style>
+{% endblock %}
+

@@ -1,0 +1,809 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Settings - CXOC - Vendor Assessment{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="vendorSettingsPage()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">Settings</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage your profile and configure field requirements</p>
+        </div>
+    </div>
+
+    <!-- Profile Section -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700">
+        <button @click="showProfile = !showProfile" 
+                class="w-full p-6 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors">
+            <div class="flex items-center">
+                <i class="fas fa-user-circle mr-3 text-blue-600 dark:text-blue-400 text-xl"></i>
+                <div class="text-left">
+                    <h2 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Profile</h2>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">View and manage your account details</p>
+                </div>
+            </div>
+            <i class="fas transition-transform duration-200" 
+               :class="showProfile ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+        </button>
+
+        <div x-show="showProfile" x-cloak x-transition class="p-6 border-t border-gray-200 dark:border-slate-700">
+            <!-- Loading State -->
+            <div x-show="loadingProfile" class="text-center py-8">
+                <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                <p class="mt-4 text-sm text-slate-600 dark:text-slate-400">Loading profile...</p>
+            </div>
+
+            <!-- Profile Content -->
+            <div x-show="!loadingProfile" x-cloak class="space-y-6">
+                <!-- User Details -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 rounded-lg p-4 border border-blue-200 dark:border-blue-700">
+                        <p class="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wide mb-1">First Name</p>
+                        <p class="text-base font-medium text-slate-900 dark:text-slate-100" x-text="profileData.first_name || 'N/A'"></p>
+                    </div>
+                    <div class="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 rounded-lg p-4 border border-purple-200 dark:border-purple-700">
+                        <p class="text-xs font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wide mb-1">Last Name</p>
+                        <p class="text-base font-medium text-slate-900 dark:text-slate-100" x-text="profileData.last_name || 'N/A'"></p>
+                    </div>
+                    <div class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 rounded-lg p-4 border border-green-200 dark:border-green-700">
+                        <p class="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide mb-1">Email</p>
+                        <p class="text-base font-medium text-slate-900 dark:text-slate-100" x-text="profileData.email || 'N/A'"></p>
+                    </div>
+                    <div class="bg-gradient-to-br from-amber-50 to-amber-100 dark:from-amber-900/20 dark:to-amber-800/20 rounded-lg p-4 border border-amber-200 dark:border-amber-700">
+                        <p class="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide mb-1">Role</p>
+                        <p class="text-base font-medium text-slate-900 dark:text-slate-100 capitalize" x-text="profileData.role || 'N/A'"></p>
+                    </div>
+                    <div class="bg-gradient-to-br from-indigo-50 to-indigo-100 dark:from-indigo-900/20 dark:to-indigo-800/20 rounded-lg p-4 border border-indigo-200 dark:border-indigo-700" x-show="profileData.organization">
+                        <p class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide mb-1">Organization</p>
+                        <p class="text-base font-medium text-slate-900 dark:text-slate-100" x-text="profileData.organization?.name || 'N/A'"></p>
+                    </div>
+                    <div class="bg-gradient-to-br from-teal-50 to-teal-100 dark:from-teal-900/20 dark:to-teal-800/20 rounded-lg p-4 border border-teal-200 dark:border-teal-700">
+                        <p class="text-xs font-semibold text-teal-600 dark:text-teal-400 uppercase tracking-wide mb-1">MFA Status</p>
+                        <p class="text-base font-medium" :class="profileData.mfa_enabled ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
+                            <i class="fas" :class="profileData.mfa_enabled ? 'fa-check-circle' : 'fa-times-circle'"></i>
+                            <span x-text="profileData.mfa_enabled ? ' Enabled' : ' Disabled'"></span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change Password Section -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700">
+        <button @click="showPasswordChange = !showPasswordChange" 
+                class="w-full p-6 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors">
+            <div class="flex items-center">
+                <i class="fas fa-lock mr-3 text-purple-600 dark:text-purple-400 text-xl"></i>
+                <div class="text-left">
+                    <h2 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Change Password</h2>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Update your account password</p>
+                </div>
+            </div>
+            <i class="fas transition-transform duration-200" 
+               :class="showPasswordChange ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+        </button>
+
+        <!-- Password Change Form - Always in DOM to prevent browser warnings -->
+        <form id="passwordChangeForm" 
+              @submit.prevent="changePassword()" 
+              x-show="showPasswordChange" 
+              x-cloak 
+              x-transition
+              class="p-6 border-t border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50 rounded-lg space-y-4">
+                <div>
+                    <label for="oldPassword" class="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-2">Current Password</label>
+                    <input type="password" 
+                           id="oldPassword"
+                           name="oldPassword"
+                           form="passwordChangeForm"
+                           autocomplete="current-password"
+                           x-model="passwordChange.oldPassword" 
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                           placeholder="Enter current password">
+                </div>
+                <div>
+                    <label for="newPassword" class="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-2">New Password</label>
+                    <input type="password" 
+                           id="newPassword"
+                           name="newPassword"
+                           form="passwordChangeForm"
+                           autocomplete="new-password"
+                           x-model="passwordChange.newPassword" 
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                           placeholder="Enter new password">
+                </div>
+                <div>
+                    <label for="confirmPassword" class="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-2">Confirm New Password</label>
+                    <input type="password" 
+                           id="confirmPassword"
+                           name="confirmPassword"
+                           form="passwordChangeForm"
+                           autocomplete="new-password"
+                           x-model="passwordChange.confirmPassword" 
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                           placeholder="Confirm new password">
+                </div>
+                
+                <!-- Error Message -->
+                <div x-show="passwordChangeError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="passwordChangeError"></p>
+                </div>
+
+                <!-- Success Message -->
+                <div x-show="passwordChangeSuccess" class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-3">
+                    <p class="text-sm text-green-800 dark:text-green-400" x-text="passwordChangeSuccess"></p>
+                </div>
+
+                <button type="submit" 
+                        :disabled="changingPassword"
+                        class="w-full px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg hover:from-blue-700 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200">
+                    <span x-show="!changingPassword">Change Password</span>
+                    <span x-show="changingPassword" class="flex items-center justify-center">
+                        <i class="fas fa-spinner fa-spin mr-2"></i>
+                        Changing...
+                    </span>
+                </button>
+        </form>
+    </div>
+
+    <!-- Field Requirements Section -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700">
+        <button @click="showFieldRequirements = !showFieldRequirements" 
+                class="w-full p-6 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors">
+            <div class="flex items-center">
+                <i class="fas fa-cog mr-3 text-indigo-600 dark:text-indigo-400 text-xl"></i>
+                <div class="text-left">
+                    <h2 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Field Requirements</h2>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Toggle fields to make them required or optional for vendor forms</p>
+                </div>
+            </div>
+            <i class="fas transition-transform duration-200" 
+               :class="showFieldRequirements ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+        </button>
+
+        <div x-show="showFieldRequirements" x-cloak x-transition>
+            <form @submit.prevent="saveSettings()" class="p-6 space-y-8 border-t border-gray-200 dark:border-slate-700">
+            <!-- Basic Information -->
+            <div>
+                <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center">
+                    <i class="fas fa-building mr-2 text-blue-600 dark:text-blue-400"></i>
+                    Basic Information
+                </h3>
+                <div class="space-y-4">
+                    <template x-for="field in basicFields" :key="field.key">
+                        <div class="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-700/50 rounded-lg border border-gray-200 dark:border-slate-600">
+                            <div class="flex-1">
+                                <label class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="field.label"></label>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" x-text="field.description"></p>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <span class="text-xs px-2 py-1 rounded-full"
+                                      :class="settings.field_requirements[field.key] ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'"
+                                      x-text="settings.field_requirements[field.key] ? 'Required' : 'Optional'"></span>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" 
+                                           x-model="settings.field_requirements[field.key]"
+                                           class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Contact Information -->
+            <div>
+                <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center">
+                    <i class="fas fa-user mr-2 text-purple-600 dark:text-purple-400"></i>
+                    Contact Information
+                </h3>
+                <div class="space-y-4">
+                    <template x-for="field in contactFields" :key="field.key">
+                        <div class="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-700/50 rounded-lg border border-gray-200 dark:border-slate-600">
+                            <div class="flex-1">
+                                <label class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="field.label"></label>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" x-text="field.description"></p>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <span class="text-xs px-2 py-1 rounded-full"
+                                      :class="settings.field_requirements[field.key] ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'"
+                                      x-text="settings.field_requirements[field.key] ? 'Required' : 'Optional'"></span>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" 
+                                           x-model="settings.field_requirements[field.key]"
+                                           class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Project Information -->
+            <div>
+                <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center">
+                    <i class="fas fa-project-diagram mr-2 text-indigo-600 dark:text-indigo-400"></i>
+                    Project Information
+                </h3>
+                <div class="space-y-4">
+                    <template x-for="field in projectFields" :key="field.key">
+                        <div class="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-700/50 rounded-lg border border-gray-200 dark:border-slate-600">
+                            <div class="flex-1">
+                                <label class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="field.label"></label>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" x-text="field.description"></p>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <span class="text-xs px-2 py-1 rounded-full"
+                                      :class="settings.field_requirements[field.key] ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'"
+                                      x-text="settings.field_requirements[field.key] ? 'Required' : 'Optional'"></span>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" 
+                                           x-model="settings.field_requirements[field.key]"
+                                           class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Business Information -->
+            <div>
+                <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center">
+                    <i class="fas fa-briefcase mr-2 text-amber-600 dark:text-amber-400"></i>
+                    Business Information
+                </h3>
+                <div class="space-y-4">
+                    <template x-for="field in businessFields" :key="field.key">
+                        <div class="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-700/50 rounded-lg border border-gray-200 dark:border-slate-600">
+                            <div class="flex-1">
+                                <label class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="field.label"></label>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" x-text="field.description"></p>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <span class="text-xs px-2 py-1 rounded-full"
+                                      :class="settings.field_requirements[field.key] ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'"
+                                      x-text="settings.field_requirements[field.key] ? 'Required' : 'Optional'"></span>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" 
+                                           x-model="settings.field_requirements[field.key]"
+                                           class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Additional Information -->
+            <div>
+                <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center">
+                    <i class="fas fa-info-circle mr-2 text-teal-600 dark:text-teal-400"></i>
+                    Additional Information
+                </h3>
+                <div class="space-y-4">
+                    <template x-for="field in additionalFields" :key="field.key">
+                        <div class="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-700/50 rounded-lg border border-gray-200 dark:border-slate-600">
+                            <div class="flex-1">
+                                <label class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="field.label"></label>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" x-text="field.description"></p>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <span class="text-xs px-2 py-1 rounded-full"
+                                      :class="settings.field_requirements[field.key] ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'"
+                                      x-text="settings.field_requirements[field.key] ? 'Required' : 'Optional'"></span>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" 
+                                           x-model="settings.field_requirements[field.key]"
+                                           class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Error Message -->
+            <div x-show="errorMessage" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                <p class="text-sm text-red-800 dark:text-red-400" x-text="errorMessage"></p>
+            </div>
+
+            <!-- Success Message -->
+            <div x-show="successMessage" class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                <p class="text-sm text-green-800 dark:text-green-400" x-text="successMessage"></p>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="flex items-center justify-end space-x-4 pt-6 border-t border-gray-200 dark:border-slate-700">
+                <button type="button" @click="resetSettings()" 
+                        class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                    Reset
+                </button>
+                <button type="submit" 
+                        :disabled="saving"
+                        class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-900 to-purple-600 rounded-lg hover:from-blue-800 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span x-show="!saving">Save Settings</span>
+                    <span x-show="saving">Saving...</span>
+                </button>
+            </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Archived Data Section -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700">
+        <div class="p-6 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
+            <div>
+                <h2 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Archived Data</h2>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">View archived security scans and questionnaires from deleted vendors</p>
+            </div>
+            <button @click="toggleArchived()" 
+                    class="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 flex items-center">
+                <i class="fas fa-archive mr-2"></i>
+                <span x-text="showArchived ? 'Hide Archived' : 'Show Archived'"></span>
+            </button>
+        </div>
+
+        <div x-show="showArchived" x-cloak>
+
+        <div class="p-6">
+            <!-- Tabs -->
+            <div class="border-b border-gray-200 dark:border-slate-700 mb-6">
+                <nav class="flex space-x-8" aria-label="Tabs">
+                    <button @click="activeTab = 'scans'" 
+                            :class="activeTab === 'scans' ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-300'"
+                            class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
+                        <i class="fas fa-shield-alt mr-2"></i>
+                        Security Scans
+                        <span class="ml-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 py-0.5 px-2 rounded-full text-xs" x-text="archivedData.total_scans || 0"></span>
+                    </button>
+                    <button @click="activeTab = 'questionnaires'" 
+                            :class="activeTab === 'questionnaires' ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-300'"
+                            class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
+                        <i class="fas fa-clipboard-list mr-2"></i>
+                        Questionnaires
+                        <span class="ml-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 py-0.5 px-2 rounded-full text-xs" x-text="archivedData.total_questionnaires || 0"></span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Loading State -->
+            <div x-show="loadingArchived" class="text-center py-12">
+                <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                <p class="mt-4 text-sm text-slate-600 dark:text-slate-400">Loading archived data...</p>
+            </div>
+
+            <!-- Archived Security Scans Tab -->
+            <div x-show="activeTab === 'scans' && !loadingArchived" x-cloak>
+                <div x-show="archivedData.archived_scans && archivedData.archived_scans.length === 0" class="text-center py-12">
+                    <i class="fas fa-archive text-4xl text-slate-300 dark:text-slate-600 mb-4"></i>
+                    <p class="text-slate-600 dark:text-slate-400">No archived security scans found</p>
+                </div>
+
+                <div x-show="archivedData.archived_scans && archivedData.archived_scans.length > 0" class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                        <thead class="bg-gray-50 dark:bg-slate-700">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Vendor</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Scan Type</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Risk Score</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Findings</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Archived At</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                            <template x-for="scan in archivedData.archived_scans" :key="scan.id">
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="scan.vendor_name || 'Unknown Vendor'"></div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400" x-text="scan.archived_vendor_info?.cyber_risk_vendor_id || ''"></div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="px-2 py-1 text-xs font-medium rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300" x-text="scan.scan_type"></span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="px-2 py-1 text-xs font-medium rounded-full"
+                                              :class="{
+                                                  'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300': scan.status === 'completed',
+                                                  'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300': scan.status === 'running',
+                                                  'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300': scan.status === 'failed',
+                                                  'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300': scan.status === 'queued'
+                                              }"
+                                              x-text="scan.status"></span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-900 dark:text-slate-100" x-text="scan.risk_score + '%'"></td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-900 dark:text-slate-100" x-text="scan.findings_count || 0"></td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400" x-text="formatDate(scan.archived_at)"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Archived Questionnaires Tab -->
+            <div x-show="activeTab === 'questionnaires' && !loadingArchived" x-cloak>
+                <div x-show="archivedData.archived_questionnaires && archivedData.archived_questionnaires.length === 0" class="text-center py-12">
+                    <i class="fas fa-archive text-4xl text-slate-300 dark:text-slate-600 mb-4"></i>
+                    <p class="text-slate-600 dark:text-slate-400">No archived questionnaires found</p>
+                </div>
+
+                <div x-show="archivedData.archived_questionnaires && archivedData.archived_questionnaires.length > 0" class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                        <thead class="bg-gray-50 dark:bg-slate-700">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Vendor</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Title</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Project</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Completion</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Archived At</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                            <template x-for="questionnaire in archivedData.archived_questionnaires" :key="questionnaire.id">
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="questionnaire.vendor_name || 'Unknown Vendor'"></div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400" x-text="questionnaire.archived_vendor_info?.cyber_risk_vendor_id || ''"></div>
+                                    </td>
+                                    <td class="px-6 py-4">
+                                        <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="questionnaire.title"></div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400" x-text="questionnaire.project_name || '-'"></td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="px-2 py-1 text-xs font-medium rounded-full"
+                                              :class="{
+                                                  'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300': questionnaire.status === 'completed',
+                                                  'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300': questionnaire.status === 'in_progress',
+                                                  'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300': questionnaire.status === 'sent',
+                                                  'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300': questionnaire.status === 'declined',
+                                                  'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300': questionnaire.status === 'draft'
+                                              }"
+                                              x-text="questionnaire.status"></span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm text-slate-900 dark:text-slate-100" x-text="questionnaire.completion_percentage + '%'"></div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400" x-text="formatDate(questionnaire.archived_at)"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function vendorSettingsPage() {
+    return {
+        loading: false,
+        saving: false,
+        loadingArchived: false,
+        showArchived: false,
+        activeTab: 'scans',
+        errorMessage: '',
+        successMessage: '',
+        settings: {
+            field_requirements: {}
+        },
+        originalSettings: {},
+        archivedData: {
+            archived_scans: [],
+            archived_questionnaires: [],
+            total_scans: 0,
+            total_questionnaires: 0
+        },
+        // Profile section
+        loadingProfile: false,
+        profileData: {},
+        showProfile: true,  // Default open
+        showPasswordChange: false,
+        showFieldRequirements: true,  // Default open
+        passwordChange: {
+            oldPassword: '',
+            newPassword: '',
+            confirmPassword: ''
+        },
+        passwordChangeError: '',
+        passwordChangeSuccess: '',
+        changingPassword: false,
+        
+        basicFields: [
+            { key: 'company_name', label: 'Company Name', description: 'Legal name of the vendor company' },
+            { key: 'domain_name', label: 'Domain Name', description: 'Primary domain name of the vendor' },
+            { key: 'company_website', label: 'Company Website', description: 'Official website URL of the vendor' }
+        ],
+        
+        contactFields: [
+            { key: 'contact_person_name', label: 'Contact Person Name', description: 'Name of the primary contact person' },
+            { key: 'contact_person_email', label: 'Contact Person Email', description: 'Email address of the primary contact' }
+        ],
+        
+        projectFields: [
+            { key: 'project_name', label: 'Project Name', description: 'Name of the project or engagement' },
+            { key: 'project_category', label: 'Project Category', description: 'Category classification of the project' },
+            { key: 'custom_category', label: 'Custom Category', description: 'Custom category when project category is "Custom"' }
+        ],
+        
+        businessFields: [
+            { key: 'country_of_operation', label: 'Country of Operation', description: 'Primary country where vendor operates' },
+            { key: 'industry_category', label: 'Industry Category', description: 'Industry sector classification' },
+            { key: 'ownership_type', label: 'Ownership Type', description: 'Local or foreign ownership classification' }
+        ],
+        
+        additionalFields: [
+            { key: 'hosting_locations', label: 'Hosting Locations', description: 'Geographic locations where data is hosted' },
+            { key: 'assessment_deadline', label: 'Assessment Deadline', description: 'Target deadline for completing assessment' }
+        ],
+
+        async init() {
+            await Promise.all([
+                this.loadSettings(),
+                this.loadProfile()
+            ]);
+            // Only load archived data when user clicks "Show Archived"
+        },
+
+        async loadProfile() {
+            this.loadingProfile = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    window.location.href = '/login/';
+                    return;
+                }
+                
+                const response = await fetch('/api/auth/users/me/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    this.profileData = data;
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                } else {
+                    console.error('Error loading profile:', response.statusText);
+                }
+            } catch (error) {
+                console.error('Error loading profile:', error);
+            } finally {
+                this.loadingProfile = false;
+            }
+        },
+
+        async changePassword() {
+            this.passwordChangeError = '';
+            this.passwordChangeSuccess = '';
+            
+            // Validation
+            if (!this.passwordChange.oldPassword || !this.passwordChange.newPassword || !this.passwordChange.confirmPassword) {
+                this.passwordChangeError = 'All fields are required';
+                return;
+            }
+            
+            if (this.passwordChange.newPassword !== this.passwordChange.confirmPassword) {
+                this.passwordChangeError = 'New passwords do not match';
+                return;
+            }
+            
+            if (this.passwordChange.newPassword.length < 8) {
+                this.passwordChangeError = 'Password must be at least 8 characters long';
+                return;
+            }
+            
+            this.changingPassword = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    window.location.href = '/login/';
+                    return;
+                }
+                
+                const response = await fetch('/api/auth/password/change/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        old_password: this.passwordChange.oldPassword,
+                        new_password: this.passwordChange.newPassword
+                    })
+                });
+                
+                if (response.ok) {
+                    this.passwordChangeSuccess = 'Password changed successfully!';
+                    // Clear form
+                    this.passwordChange = {
+                        oldPassword: '',
+                        newPassword: '',
+                        confirmPassword: ''
+                    };
+                    // Clear success message after 3 seconds
+                    setTimeout(() => {
+                        this.passwordChangeSuccess = '';
+                    }, 3000);
+                } else {
+                    const errorData = await response.json().catch(() => ({}));
+                    this.passwordChangeError = errorData.error || errorData.detail || errorData.old_password?.[0] || 'Failed to change password. Please check your current password.';
+                }
+            } catch (error) {
+                console.error('Error changing password:', error);
+                this.passwordChangeError = 'An error occurred while changing password. Please try again.';
+            } finally {
+                this.changingPassword = false;
+            }
+        },
+
+        async loadSettings() {
+            this.loading = true;
+            this.errorMessage = '';
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    window.location.href = '/login/';
+                    return;
+                }
+                
+                const response = await fetch('/api/vendors/settings/current/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.settings = data;
+                    // Ensure field_requirements exists
+                    if (!this.settings.field_requirements) {
+                        this.settings.field_requirements = {};
+                    }
+                    // Deep copy for reset functionality
+                    this.originalSettings = JSON.parse(JSON.stringify(data));
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                } else {
+                    const errorData = await response.json().catch(() => ({}));
+                    this.errorMessage = errorData.error || errorData.detail || 'Failed to load settings. Please try again.';
+                    console.error('Error loading settings:', errorData);
+                }
+            } catch (error) {
+                console.error('Error loading settings:', error);
+                this.errorMessage = 'An error occurred while loading settings. Please check your connection and try again.';
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async saveSettings() {
+            this.saving = true;
+            this.errorMessage = '';
+            this.successMessage = '';
+            
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    window.location.href = '/login/';
+                    return;
+                }
+                
+                // Ensure field_requirements is properly formatted
+                const payload = {
+                    field_requirements: this.settings.field_requirements || {}
+                };
+                
+                const response = await fetch('/api/vendors/settings/current/', {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.settings = data;
+                    if (!this.settings.field_requirements) {
+                        this.settings.field_requirements = {};
+                    }
+                    this.originalSettings = JSON.parse(JSON.stringify(data));
+                    this.successMessage = 'Settings saved successfully!';
+                    
+                    // Clear success message after 3 seconds
+                    setTimeout(() => {
+                        this.successMessage = '';
+                    }, 3000);
+                } else {
+                    const errorData = await response.json().catch(() => ({}));
+                    this.errorMessage = errorData.error || errorData.detail || 'Failed to save settings. Please try again.';
+                    console.error('Error saving settings:', errorData);
+                }
+            } catch (error) {
+                console.error('Error saving settings:', error);
+                this.errorMessage = 'An error occurred while saving settings. Please check your connection and try again.';
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        resetSettings() {
+            if (confirm('Are you sure you want to reset all changes? This will restore the original settings.')) {
+                this.settings = JSON.parse(JSON.stringify(this.originalSettings));
+                this.errorMessage = '';
+                this.successMessage = '';
+            }
+        },
+
+        async loadArchivedData() {
+            if (this.loadingArchived) return; // Prevent multiple simultaneous requests
+            
+            this.loadingArchived = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    return;
+                }
+                
+                const response = await fetch('/api/vendors/archived-data/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.archivedData = data;
+                } else if (response.status === 403) {
+                    // User doesn't have permission (not organization admin)
+                    console.log('User does not have permission to view archived data');
+                    this.errorMessage = 'You do not have permission to view archived data.';
+                } else {
+                    console.error('Error loading archived data:', response.status);
+                    this.errorMessage = 'Failed to load archived data.';
+                }
+            } catch (error) {
+                console.error('Error loading archived data:', error);
+                this.errorMessage = 'An error occurred while loading archived data.';
+            } finally {
+                this.loadingArchived = false;
+            }
+        },
+
+        formatDate(dateString) {
+            if (!dateString) return 'N/A';
+            const date = new Date(dateString);
+            const options = { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+            return date.toLocaleString('en-US', options);
+        },
+
+        async toggleArchived() {
+            this.showArchived = !this.showArchived;
+            if (this.showArchived) {
+                // Load archived data when showing
+                await this.loadArchivedData();
+            }
+        }
+    }
+}
+</script>
+{% endblock %}
+

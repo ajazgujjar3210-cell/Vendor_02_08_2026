@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vendor Assessment Questionnaire</title>
+    {% load static %}
+    <!-- Tailwind CSS - Built locally for better performance -->
+    <link rel="stylesheet" href="{% static 'css/output.css' %}">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        [x-cloak] { 
+            display: none !important; 
+        }
+        /* Smooth loading transition */
+        .loading-overlay {
+            transition: opacity 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-slate-900 min-h-screen">
+    <!-- Initial Loading Screen (shown before Alpine.js loads) -->
+    <div id="initial-loader" class="fixed inset-0 bg-gray-50 dark:bg-slate-900 flex items-center justify-center z-50">
+        <div class="text-center">
+            <div class="inline-block animate-spin rounded-full h-16 w-16 border-4 border-[#00C8FF] border-t-transparent mb-4"></div>
+            <p class="text-lg font-semibold text-slate-700 dark:text-slate-300">Loading questionnaire...</p>
+        </div>
+    </div>
+    
+    <div x-data="vendorQuestionnaire('{{ token }}')" 
+         x-cloak
+         x-init="setTimeout(() => { document.getElementById('initial-loader').style.display = 'none'; }, 100)"
+         class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+        <!-- Deadline Passed Modal -->
+        <div x-show="deadlinePassed" 
+             x-cloak
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-8 transform transition-all"
+                 x-transition:enter="transition ease-out duration-300"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100">
+                <div class="text-center">
+                    <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-red-400 to-red-600 shadow-lg flex items-center justify-center">
+                        <i class="fas fa-clock text-white text-3xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-4">Assessment Expired</h2>
+                    <p class="text-base text-slate-600 dark:text-slate-400 mb-6">
+                        The deadline for this assessment has passed. Please contact the organization that sent you this link.
+                    </p>
+                    <div class="pt-4 border-t border-gray-200 dark:border-slate-700">
+                        <p class="text-sm text-slate-500 dark:text-slate-400">
+                            If you believe this is an error, please reach out to the organization directly.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Consent Modal - REMOVED -->
+        <div x-show="false" 
+             x-cloak
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full mx-4 p-8 transform transition-all"
+                 x-transition:enter="transition ease-out duration-300"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100">
+                <!-- Header -->
+                <div class="text-center mb-6">
+                    <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-[#00C8FF] to-[#0066FF] shadow-lg flex items-center justify-center">
+                        <i class="fas fa-shield-alt text-white text-3xl"></i>
+                    </div>
+                    <h2 class="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-2">Consent Required for URL Security Scan</h2>
+                    <div class="w-24 h-1 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] mx-auto rounded-full"></div>
+                </div>
+
+                <!-- Content -->
+                <div class="space-y-6 mb-8">
+                    <div class="bg-blue-50 dark:bg-blue-900/20 border-l-4 border-[#00C8FF] p-4 rounded-r-lg">
+                        <p class="text-base text-slate-700 dark:text-slate-300 leading-relaxed">
+                            Before displaying the questionnaire, please note that we will conduct a <strong class="text-[#0066FF] dark:text-[#00C8FF]">security scan</strong> of your provided URL as part of the assessment process.
+                        </p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="flex items-start space-x-3">
+                            <div class="flex-shrink-0 w-6 h-6 rounded-full bg-[#00C8FF] flex items-center justify-center mt-0.5">
+                                <i class="fas fa-check text-white text-xs"></i>
+                            </div>
+                            <p class="text-sm text-slate-600 dark:text-slate-400">
+                                The security scan helps us assess the security posture of your systems and infrastructure.
+                            </p>
+                        </div>
+                        <div class="flex items-start space-x-3">
+                            <div class="flex-shrink-0 w-6 h-6 rounded-full bg-[#00C8FF] flex items-center justify-center mt-0.5">
+                                <i class="fas fa-check text-white text-xs"></i>
+                            </div>
+                            <p class="text-sm text-slate-600 dark:text-slate-400">
+                                The scan is performed using industry-standard security tools and follows best practices.
+                            </p>
+                        </div>
+                        <div class="flex items-start space-x-3">
+                            <div class="flex-shrink-0 w-6 h-6 rounded-full bg-[#00C8FF] flex items-center justify-center mt-0.5">
+                                <i class="fas fa-check text-white text-xs"></i>
+                            </div>
+                            <p class="text-sm text-slate-600 dark:text-slate-400">
+                                All scan results are kept confidential and used solely for assessment purposes.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-gray-200 dark:border-slate-700">
+                        <p class="text-sm font-medium text-slate-700 dark:text-slate-300 text-center">
+                            Kindly confirm your consent to proceed.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                    <button @click="giveConsent()"
+                            class="px-8 py-3 text-base font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg hover:from-[#00B8E6] hover:to-[#0055E6] shadow-lg shadow-[#00C8FF]/30 transition-all duration-200 transform hover:scale-105">
+                        <i class="fas fa-check-circle mr-2"></i>Agree & Proceed
+                    </button>
+                    <button @click="declineConsent()"
+                            class="px-8 py-3 text-base font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600 transition-all duration-200">
+                        <i class="fas fa-times-circle mr-2"></i>Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Submit Confirmation Modal -->
+        <template x-if="showSubmitConfirmationModal">
+            <div x-cloak
+                 x-transition:enter="transition ease-out duration-300"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="transition ease-in duration-200"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0"
+                 class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm"
+                 @click.self="showSubmitConfirmationModal = false">
+                <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-8 transform transition-all"
+                     x-transition:enter="transition ease-out duration-300"
+                     x-transition:enter-start="opacity-0 scale-95"
+                     x-transition:enter-end="opacity-100 scale-100">
+                    <div class="text-center mb-6">
+                        <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-[#00C8FF] to-[#0066FF] shadow-lg flex items-center justify-center">
+                            <i class="fas fa-paper-plane text-white text-3xl"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Submit Questionnaire</h2>
+                        <div class="w-16 h-1 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] mx-auto rounded-full"></div>
+                    </div>
+                    <div class="space-y-4 mb-6">
+                        <p class="text-base text-slate-700 dark:text-slate-300 text-center">
+                            Are you sure you want to submit this questionnaire?
+                        </p>
+                        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
+                            <p class="text-sm text-amber-800 dark:text-amber-400 text-center">
+                                <i class="fas fa-exclamation-triangle mr-2"></i>
+                                Once submitted, you will not be able to make any changes.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-center space-x-4">
+                        <button @click="showSubmitConfirmationModal = false"
+                                class="px-6 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600 transition-all duration-200">
+                            Cancel
+                        </button>
+                        <button @click="confirmSubmitQuestionnaire()"
+                                class="px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg hover:from-[#00B8E6] hover:to-[#0055E6] shadow-lg shadow-[#00C8FF]/30 transition-all duration-200">
+                            <i class="fas fa-check mr-2"></i>Submit
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- Consent Declined Message -->
+        <div x-show="false" 
+             x-transition
+             class="max-w-2xl mx-auto mt-20">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border-2 border-red-200 dark:border-red-800 p-12 text-center">
+                <div class="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-br from-red-400 to-red-600 flex items-center justify-center shadow-lg">
+                    <i class="fas fa-times text-white text-4xl"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-4">Process Cancelled</h2>
+                <p class="text-lg text-slate-600 dark:text-slate-400 mb-2">
+                    You have chosen not to proceed with the security scan.
+                </p>
+                <p class="text-base text-slate-500 dark:text-slate-500 mb-8">
+                    The questionnaire cannot be displayed without your consent for the security scan.
+                </p>
+                <div class="pt-6 border-t border-gray-200 dark:border-slate-700">
+                    <p class="text-sm text-slate-500 dark:text-slate-400">
+                        If you change your mind, please refresh this page to see the consent screen again.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Blank Page (shown after 5 seconds timeout) -->
+        <div x-show="showBlankPage" 
+             x-cloak
+             class="fixed inset-0 bg-white dark:bg-slate-900 z-50 flex items-center justify-center">
+            <div class="text-center">
+                <div class="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-lg">
+                    <i class="fas fa-check text-white text-4xl"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-4">Thank You!</h2>
+                <p class="text-xl text-slate-600 dark:text-slate-400">Your questionnaire has been submitted successfully.</p>
+            </div>
+        </div>
+
+        <!-- Thank You Message (Moved outside main container so it shows even when status is completed) -->
+        <div x-show="!loading && !error && (success || (questionnaire && questionnaire.status === 'completed'))" 
+             x-cloak
+             x-transition:enter="transition ease-out duration-500"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm p-4">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border-2 border-emerald-200 dark:border-emerald-800 p-12 text-center max-w-2xl w-full mx-auto">
+                <div class="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-lg animate-pulse">
+                    <i class="fas fa-check text-white text-4xl"></i>
+                </div>
+                <h2 class="text-4xl font-bold text-slate-900 dark:text-slate-100 mb-4">Thank You!</h2>
+                <p class="text-xl text-slate-600 dark:text-slate-400 mb-2" x-show="!submitting">Your questionnaire has been successfully submitted.</p>
+                <p class="text-xl text-slate-600 dark:text-slate-400 mb-2" x-show="submitting">Submitting your questionnaire...</p>
+                <p class="text-base text-slate-500 dark:text-slate-500 mb-6" x-show="!submitting">We appreciate you taking the time to complete this assessment. Your responses have been recorded and will be reviewed by our team.</p>
+                <div x-show="submitting" class="mb-6">
+                    <div class="flex items-center justify-center space-x-2 text-slate-600 dark:text-slate-400">
+                        <div class="animate-spin rounded-full h-6 w-6 border-2 border-[#00C8FF] border-t-transparent"></div>
+                        <span class="text-sm">Please wait while we save your responses...</span>
+                    </div>
+                </div>
+                <div class="mt-8 pt-8 border-t border-gray-200 dark:border-slate-700">
+                    <p class="text-sm text-slate-500 dark:text-slate-400">
+                        <i class="fas fa-info-circle mr-2"></i>
+                        This questionnaire is now locked and cannot be edited.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="max-w-4xl mx-auto" x-show="!deadlinePassed && !loading && !showBlankPage && (!questionnaire || questionnaire.status !== 'completed')" x-cloak>
+            <!-- Header -->
+            <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-8 mb-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-2" x-text="questionnaire?.title || 'Loading...'"></h1>
+                        <p class="text-sm text-slate-600 dark:text-slate-400" x-text="questionnaire?.vendor_name || ''"></p>
+                    </div>
+                    <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-[#00C8FF] to-[#0066FF] shadow-lg flex items-center justify-center">
+                        <i class="fas fa-file-alt text-white text-2xl"></i>
+                    </div>
+                </div>
+                
+                <div x-show="questionnaire?.description" class="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <p class="text-base text-slate-600 dark:text-slate-400" x-text="questionnaire?.description"></p>
+                </div>
+                
+                <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Status</label>
+                        <span class="px-3 py-1 rounded-full text-sm font-semibold"
+                              :class="{
+                                  'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400': questionnaire?.status === 'sent',
+                                  'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400': questionnaire?.status === 'in_progress',
+                                  'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400': questionnaire?.status === 'completed'
+                              }"
+                              x-text="questionnaire?.status || ''"></span>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Deadline</label>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="questionnaire?.deadline ? formatDate(questionnaire.deadline) : 'No deadline'"></p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Progress</label>
+                        <div class="flex items-center space-x-2">
+                            <div class="flex-1 bg-gray-200 dark:bg-slate-700 rounded-full h-2">
+                                <div class="h-2 rounded-full transition-all duration-300"
+                                     :class="{
+                                         'bg-gradient-to-r from-[#00C8FF] to-[#0066FF]': getDisplayCompletion() >= 100,
+                                         'bg-gradient-to-r from-amber-500 to-orange-500': getDisplayCompletion() < 100 && getDisplayCompletion() >= 50,
+                                         'bg-gradient-to-r from-red-500 to-rose-500': getDisplayCompletion() < 50
+                                     }"
+                                     :style="`width: ${getDisplayCompletion()}%`"></div>
+                            </div>
+                            <span class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="Math.round(getDisplayCompletion()) + '%'"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Loading State -->
+            <div x-show="loading" x-cloak class="text-center py-20">
+                <div class="inline-block animate-spin rounded-full h-16 w-16 border-4 border-[#00C8FF] border-t-transparent mb-4"></div>
+                <p class="text-lg font-semibold text-slate-700 dark:text-slate-300">Loading questionnaire...</p>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mt-2">Please wait while we load your assessment</p>
+            </div>
+
+            <!-- Error State -->
+            <div x-show="error" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-6 mb-6">
+                <div class="flex items-center">
+                    <i class="fas fa-exclamation-circle text-red-600 dark:text-red-400 text-xl mr-3"></i>
+                    <div>
+                        <h3 class="text-lg font-bold text-red-900 dark:text-red-100">Error</h3>
+                        <p class="text-sm text-red-800 dark:text-red-400" x-text="error"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Questionnaire Form (Hidden when completed or success) -->
+            <form x-show="!loading && !error && !success && questionnaire && questionnaire.status !== 'completed'" 
+                  x-cloak
+                  @submit.prevent="submitQuestionnaire()" 
+                  class="space-y-6">
+                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-8">
+                    <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100 mb-6">Questions</h2>
+                    
+                    <div class="space-y-8">
+                        <template x-for="(question, index) in questions" :key="question.id">
+                            <div class="border-b border-gray-200 dark:border-slate-700 pb-6 last:border-b-0">
+                                <div class="mb-4">
+                                    <div class="flex items-start justify-between mb-2">
+                                        <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                                            <span class="text-sm text-slate-500 dark:text-slate-400 mr-2">Question <span x-text="index + 1"></span>:</span>
+                                            <span x-text="question.question_text"></span>
+                                        </h3>
+                                        <span x-show="question.is_required" class="text-xs text-red-600 dark:text-red-400 font-semibold">Required</span>
+                                    </div>
+                                    <p x-show="question.category" class="text-sm text-slate-500 dark:text-slate-400 mb-2">
+                                        Category: <span class="font-medium" x-text="question.category"></span>
+                                    </p>
+                                </div>
+
+                                <!-- Answer Input based on question type -->
+                                <div class="space-y-4">
+                                    <!-- Yes/No Questions -->
+                                    <div x-show="question.question_type === 'yes_no' || question.question_type === 'yes_no_partial'">
+                                        <div class="flex flex-wrap gap-4 items-center">
+                                            <label class="flex items-center p-4 border-2 border-gray-300 dark:border-slate-600 rounded-lg cursor-pointer hover:border-blue-500 dark:hover:border-blue-400 transition-colors"
+                                                  :class="getResponse(question.id)?.answer === 'yes' ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20' : ''">
+                                            <input type="radio" 
+                                                   :name="'question_' + question.id" 
+                                                   value="yes"
+                                                   x-model="responses[question.id].answer"
+                                                   @change="calculateProgress(); autoSaveResponse(question.id)"
+                                                   class="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500">
+                                                <span class="ml-3 text-sm font-medium text-slate-900 dark:text-slate-100">Yes</span>
+                                            </label>
+                                            <label class="flex items-center p-4 border-2 border-gray-300 dark:border-slate-600 rounded-lg cursor-pointer hover:border-blue-500 dark:hover:border-blue-400 transition-colors"
+                                                  :class="getResponse(question.id)?.answer === 'no' ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20' : ''">
+                                            <input type="radio" 
+                                                   :name="'question_' + question.id" 
+                                                   value="no"
+                                                   x-model="responses[question.id].answer"
+                                                   @change="calculateProgress(); autoSaveResponse(question.id)"
+                                                   class="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500">
+                                                <span class="ml-3 text-sm font-medium text-slate-900 dark:text-slate-100">No</span>
+                                            </label>
+                                            <label x-show="question.question_type === 'yes_no_partial'" 
+                                                   class="flex items-center p-4 border-2 border-gray-300 dark:border-slate-600 rounded-lg cursor-pointer hover:border-blue-500 dark:hover:border-blue-400 transition-colors"
+                                                   :class="getResponse(question.id)?.answer === 'partial' ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20' : ''">
+                                                <input type="radio" 
+                                                       :name="'question_' + question.id" 
+                                                       value="partial"
+                                                       x-model="responses[question.id].answer"
+                                                       @change="calculateProgress(); autoSaveResponse(question.id)"
+                                                       class="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500">
+                                                <span class="ml-3 text-sm font-medium text-slate-900 dark:text-slate-100">Partial</span>
+                                            </label>
+                                            
+                                            <!-- Compact Upload Button -->
+                                            <div class="flex items-center space-x-2 ml-auto">
+                                                <input type="file" 
+                                                       :id="`fileInput_${question.id}`"
+                                                       @change="handleFileSelect($event, question.id)"
+                                                       multiple
+                                                       class="hidden"
+                                                       accept="*/*">
+                                                <button type="button"
+                                                        @click.stop="const el = document.getElementById(`fileInput_${question.id}`); if(el) el.click();"
+                                                        class="px-2.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg hover:from-[#00B8E6] hover:to-[#0055E6] transition-all duration-200 shadow-md hover:shadow-lg flex items-center space-x-1"
+                                                        style="box-shadow: 0 2px 6px rgba(0, 200, 255, 0.3);">
+                                                    <i class="fas fa-paperclip text-xs"></i>
+                                                    <span>Attach</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Multi-select Questions -->
+                                    <div x-show="question.question_type === 'multi_select'">
+                                        <div class="flex items-start space-x-2">
+                                            <textarea x-model="responses[question.id].answer" 
+                                                      @input="calculateProgress(); autoSaveResponse(question.id)"
+                                                      rows="4"
+                                                      placeholder="Enter your answer..."
+                                                      class="flex-1 px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100"></textarea>
+                                            
+                                            <!-- Compact Upload Button -->
+                                            <div class="flex flex-col items-center pt-1">
+                                                <input type="file" 
+                                                       :id="`fileInput_${question.id}`"
+                                                       @change="handleFileSelect($event, question.id)"
+                                                       multiple
+                                                       class="hidden"
+                                                       accept="*/*">
+                                                <button type="button"
+                                                        @click.stop="const el = document.getElementById(`fileInput_${question.id}`); if(el) el.click();"
+                                                        class="px-2.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg hover:from-[#00B8E6] hover:to-[#0055E6] transition-all duration-200 shadow-md hover:shadow-lg flex items-center space-x-1"
+                                                        style="box-shadow: 0 2px 6px rgba(0, 200, 255, 0.3);">
+                                                    <i class="fas fa-paperclip text-xs"></i>
+                                                    <span>Attach</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- File Upload Questions -->
+                                    <div x-show="question.question_type === 'file_upload'">
+                                        <div class="border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-lg p-6 text-center">
+                                            <input type="file" 
+                                                   @change="handleFileUpload(question.id, $event)"
+                                                   class="hidden" 
+                                                   :id="'file_' + question.id"
+                                                   accept=".pdf,.doc,.docx,.png,.jpg,.jpeg">
+                                            <label :for="'file_' + question.id" class="cursor-pointer">
+                                                <i class="fas fa-cloud-upload-alt text-4xl text-slate-400 dark:text-slate-500 mb-3"></i>
+                                                <p class="text-sm text-slate-600 dark:text-slate-400">
+                                                    Click to upload or drag and drop
+                                                </p>
+                                                <p class="text-xs text-slate-500 dark:text-slate-500 mt-1">PDF, DOC, DOCX, PNG, JPG (MAX. 10MB)</p>
+                                            </label>
+                                        </div>
+                                        
+                                        <!-- Files being uploaded (local) -->
+                                        <div x-show="responses[question.id]?.files && responses[question.id].files.length > 0 && (!getResponse(question.id)?.files || getResponse(question.id).files.length === 0)" 
+                                             class="mt-4 space-y-2">
+                                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">Uploading files...</p>
+                                            <template x-for="(file, fileIndex) in responses[question.id].files" :key="file.id || fileIndex">
+                                                <div class="flex items-center justify-between p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                                                    <div class="flex items-center flex-1 min-w-0">
+                                                        <i class="fas fa-spinner fa-spin text-blue-500 mr-3"></i>
+                                                        <div class="flex-1 min-w-0">
+                                                            <p class="text-sm font-medium text-slate-900 dark:text-slate-100 truncate" x-text="file.name"></p>
+                                                            <p class="text-xs text-slate-500 dark:text-slate-400" x-text="formatFileSize(file.size || 0)"></p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </div>
+                                        
+                                        <!-- Uploaded Files from Server (if any) -->
+                                        <div x-show="getResponse(question.id)?.files && getResponse(question.id).files.length > 0" 
+                                             class="mt-4 space-y-2">
+                                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">Uploaded files:</p>
+                                            <template x-for="file in getResponse(question.id).files" :key="file.id">
+                                                <div class="flex items-center justify-between p-3 bg-gradient-to-r from-emerald-50 to-cyan-50 dark:from-emerald-900/20 dark:to-cyan-900/20 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                                                    <div class="flex items-center flex-1 min-w-0">
+                                                        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center mr-3 flex-shrink-0">
+                                                            <i class="fas fa-file-check text-white text-sm"></i>
+                                                        </div>
+                                                        <div class="flex-1 min-w-0">
+                                                            <p class="text-sm font-medium text-slate-900 dark:text-slate-100 truncate" x-text="file.original_filename || 'File'"></p>
+                                                            <p class="text-xs text-slate-500 dark:text-slate-400" x-text="file.file_size_display || formatFileSize(file.file_size || 0)"></p>
+                                                        </div>
+                                                    </div>
+                                                    <div class="flex items-center space-x-2 ml-3">
+                                                        <a :href="`/api/questionnaires/vendor/${token}/responses/${getResponse(question.id).id}/files/${file.id}/download/`"
+                                                           target="_blank"
+                                                           class="p-2 text-[#00C8FF] hover:bg-[#00C8FF]/10 dark:hover:bg-[#00C8FF]/20 rounded-lg transition-colors flex-shrink-0"
+                                                           title="Download file">
+                                                            <i class="fas fa-download"></i>
+                                                        </a>
+                                                        <button type="button"
+                                                                @click="removeUploadedFile(question.id, file.id)"
+                                                                class="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors flex-shrink-0"
+                                                                title="Remove file">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    <!-- Evidence-based Questions -->
+                                    <div x-show="question.question_type === 'evidence_based'">
+                                        <div class="flex items-start space-x-2 mb-3">
+                                            <textarea x-model="responses[question.id].answer" 
+                                                      @input="calculateProgress(); autoSaveResponse(question.id)"
+                                                      rows="4"
+                                                      placeholder="Enter your answer..."
+                                                      class="flex-1 px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100"></textarea>
+                                            
+                                            <!-- Compact Upload Button -->
+                                            <div class="flex flex-col items-center pt-1">
+                                                <input type="file" 
+                                                       :id="`fileInput_${question.id}`"
+                                                       @change="handleFileSelect($event, question.id)"
+                                                       multiple
+                                                       class="hidden"
+                                                       accept="*/*">
+                                                <button type="button"
+                                                        @click.stop="const el = document.getElementById(`fileInput_${question.id}`); if(el) el.click();"
+                                                        class="px-2.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg hover:from-[#00B8E6] hover:to-[#0055E6] transition-all duration-200 shadow-md hover:shadow-lg flex items-center space-x-1"
+                                                        style="box-shadow: 0 2px 6px rgba(0, 200, 255, 0.3);">
+                                                    <i class="fas fa-paperclip text-xs"></i>
+                                                    <span>Attach</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Evidence URL</label>
+                                            <input type="url" 
+                                                   x-model="responses[question.id].evidence"
+                                                   placeholder="https://example.com/evidence"
+                                                   class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                                        </div>
+                                    </div>
+
+                                        <!-- File List Display -->
+                                        <div x-show="responses[question.id]?.files && responses[question.id].files.length > 0" 
+                                             class="mt-4 space-y-2">
+                                            <template x-for="(file, fileIndex) in responses[question.id].files" :key="fileIndex">
+                                                <div class="flex items-center justify-between p-3 bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-700 dark:to-slate-800 rounded-lg border border-gray-200 dark:border-slate-600">
+                                                    <div class="flex items-center flex-1 min-w-0">
+                                                        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#00C8FF] to-[#0066FF] flex items-center justify-center mr-3 flex-shrink-0">
+                                                            <i class="fas fa-file text-white text-sm"></i>
+                                                        </div>
+                                                        <div class="flex-1 min-w-0">
+                                                            <p class="text-sm font-medium text-slate-900 dark:text-slate-100 truncate" x-text="file.name || 'Unknown file'"></p>
+                                                            <p class="text-xs text-slate-500 dark:text-slate-400" x-text="formatFileSize(file.size)"></p>
+                                                        </div>
+                                                    </div>
+                                                    <button type="button"
+                                                            @click="removeFile(question.id, fileIndex)"
+                                                            class="ml-3 p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors flex-shrink-0">
+                                                        <i class="fas fa-times"></i>
+                                                    </button>
+                                                </div>
+                                            </template>
+                                        </div>
+
+                                        <!-- Uploaded Files from Server (if any) -->
+                                        <div x-show="getResponse(question.id)?.files && getResponse(question.id).files.length > 0" 
+                                             class="mt-4 space-y-2">
+                                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">Previously uploaded files:</p>
+                                            <template x-for="file in getResponse(question.id).files" :key="file.id">
+                                                <div class="flex items-center justify-between p-3 bg-gradient-to-r from-emerald-50 to-cyan-50 dark:from-emerald-900/20 dark:to-cyan-900/20 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                                                    <div class="flex items-center flex-1 min-w-0">
+                                                        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center mr-3 flex-shrink-0">
+                                                            <i class="fas fa-file-check text-white text-sm"></i>
+                                                        </div>
+                                                        <div class="flex-1 min-w-0">
+                                                            <p class="text-sm font-medium text-slate-900 dark:text-slate-100 truncate" x-text="file.original_filename"></p>
+                                                            <p class="text-xs text-slate-500 dark:text-slate-400" x-text="file.file_size_display"></p>
+                                                        </div>
+                                                    </div>
+                                                    <a :href="`/api/questionnaires/vendor/${token}/responses/${getResponse(question.id).id}/files/${file.id}/download/`"
+                                                       target="_blank"
+                                                       class="ml-3 p-2 text-[#00C8FF] hover:bg-[#00C8FF]/10 dark:hover:bg-[#00C8FF]/20 rounded-lg transition-colors flex-shrink-0">
+                                                        <i class="fas fa-download"></i>
+                                                    </a>
+                                                </div>
+                                            </template>
+                                        </div>
+
+                                    <!-- Notes Section -->
+                                    <div class="mt-4">
+                                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Additional Notes (Optional)</label>
+                                        <textarea x-model="responses[question.id].notes" 
+                                                  rows="2"
+                                                  placeholder="Add any additional notes or comments..."
+                                                  class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100"></textarea>
+                                    </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Progress Warning -->
+                <div x-show="questionnaire && questionnaire.status !== 'completed' && calculateProgress() < 100" 
+                     class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4">
+                    <div class="flex items-center">
+                        <i class="fas fa-exclamation-triangle text-amber-600 dark:text-amber-400 text-lg mr-3"></i>
+                        <div class="flex-1">
+                            <p class="text-sm font-medium text-amber-900 dark:text-amber-100">
+                                Please complete all questions (100%) before submitting. Current progress: <span class="font-bold" x-text="calculateProgress() + '%'"></span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Submit Button -->
+                <div class="flex items-center justify-end space-x-4">
+                    <button type="button" 
+                            @click="saveDraft()"
+                            x-show="questionnaire && questionnaire.status !== 'completed'"
+                            class="px-6 py-3 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        <i class="fas fa-save mr-2"></i>Save Draft
+                    </button>
+                    <button type="submit" 
+                            x-show="questionnaire && questionnaire.status !== 'completed'"
+                            :disabled="submitting || !isFormValid() || calculateProgress() < 100"
+                            class="px-8 py-3 text-sm font-medium text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg hover:from-[#00B8E6] hover:to-[#0055E6] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-[#00C8FF]/30 transition-all duration-200">
+                        <span x-show="!submitting">
+                            <i class="fas fa-paper-plane mr-2"></i>Submit Questionnaire
+                        </span>
+                        <span x-show="submitting">
+                            <i class="fas fa-spinner fa-spin mr-2"></i>Submitting...
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function vendorQuestionnaire(initialToken) {
+            return {
+                loading: true,
+                questionnaire: null,
+                questions: [],
+                responses: {},
+                submitting: false,
+                success: false,
+                error: '',
+                token: initialToken || '',
+                deadlinePassed: false,
+                showSubmitConfirmationModal: false,
+                dragOver: false,
+                showBlankPage: false,
+                autoSaveTimer: null,
+                autoSaveDelay: 2000, // 2 seconds delay for auto-save
+
+                async init() {
+                    // Use token from template or extract from URL
+                    if (!this.token) {
+                        // Get token from URL
+                        // URL format: /api/questionnaires/vendor/<token>/
+                        const pathParts = window.location.pathname.split('/').filter(part => part);
+                        const vendorIndex = pathParts.indexOf('vendor');
+                        
+                        if (vendorIndex !== -1 && pathParts[vendorIndex + 1]) {
+                            this.token = pathParts[vendorIndex + 1];
+                        } else {
+                            // Fallback: try to get from last part
+                            this.token = pathParts[pathParts.length - 1] || '';
+                        }
+                    }
+                    
+                    if (!this.token || this.token === 'vendor') {
+                        this.error = 'Invalid access token. Please check the questionnaire link.';
+                        this.loading = false;
+                        return;
+                    }
+                    
+                    // FIRST: Check deadline before anything else
+                    await this.checkDeadline();
+                    
+                    // If deadline passed, don't proceed with anything else
+                    if (this.deadlinePassed) {
+                        this.loading = false;
+                        return;
+                    }
+                    
+                    // Load questionnaire first to check if already completed
+                    await this.loadQuestionnaire();
+                    
+                    // If already completed, don't mark as opened again
+                    if (this.questionnaire && this.questionnaire.status === 'completed') {
+                        this.loading = false;
+                        // Show thank you message immediately
+                        this.success = true;
+                        return;
+                    }
+                    
+                    // Mark questionnaire as opened (if status is 'sent', it will change to 'in_progress')
+                    // Only if not already completed
+                    if (this.questionnaire && this.questionnaire.status !== 'completed') {
+                        await this.markAsOpened();
+                        // Reload to get updated status
+                        await this.loadQuestionnaire();
+                    }
+                },
+
+                async checkDeadline() {
+                    // Check deadline FIRST before showing anything
+                    try {
+                        const apiUrl = `/api/questionnaires/vendor/${this.token}/api/`;
+                        const response = await fetch(apiUrl);
+                        
+                        if (response.ok) {
+                            const data = await response.json();
+                            if (data.deadline) {
+                                const deadlineDate = new Date(data.deadline);
+                                const now = new Date();
+                                if (deadlineDate < now) {
+                                    this.deadlinePassed = true;
+                                    this.loading = false;
+                                    return true; // Deadline passed
+                                }
+                            }
+                        } else if (response.status === 404) {
+                            this.error = 'Questionnaire not found or invalid access token.';
+                        }
+                    } catch (error) {
+                        console.error('Error checking deadline:', error);
+                        // Don't block on error, let other checks proceed
+                    }
+                    return false; // Deadline not passed
+                },
+
+                async markAsOpened() {
+                    // Mark questionnaire as opened (changes status from 'sent' to 'in_progress')
+                    try {
+                        const response = await fetch(`/api/questionnaires/vendor/${this.token}/mark-opened/`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                            }
+                        });
+                        
+                        if (response.ok) {
+                            console.log('Questionnaire marked as opened');
+                        } else {
+                            // Don't show error to user, just log it
+                            console.warn('Failed to mark questionnaire as opened');
+                        }
+                    } catch (error) {
+                        // Don't block on error, just log it
+                        console.error('Error marking questionnaire as opened:', error);
+                    }
+                },
+
+
+                async loadQuestionnaire(silent = false) {
+                    // If silent mode, don't show loading state to prevent UI flicker
+                    if (!silent) {
+                        this.loading = true;
+                    }
+                    this.error = '';
+                    
+                    if (!this.token) {
+                        this.error = 'Invalid access token. Please check the questionnaire link.';
+                        if (!silent) {
+                            this.loading = false;
+                        }
+                        return;
+                    }
+                    
+                    try {
+                        const apiUrl = `/api/questionnaires/vendor/${this.token}/api/`;
+                        console.log('Fetching questionnaire from:', apiUrl);
+                        
+                        const response = await fetch(apiUrl);
+
+                        if (response.ok) {
+                            const data = await response.json();
+                            console.log('Questionnaire data received:', data);
+                            this.questionnaire = data;
+                            this.questions = data.questions || [];
+                            
+                            // Check if deadline has passed
+                            if (data.deadline) {
+                                const deadlineDate = new Date(data.deadline);
+                                const now = new Date();
+                                if (deadlineDate < now) {
+                                    this.deadlinePassed = true;
+                                    if (!silent) {
+                                        this.loading = false;
+                                    }
+                                    return;
+                                }
+                            }
+                            
+                            // Initialize responses - preserve current unsaved user input
+                            this.questions.forEach(question => {
+                                // Check if there's an existing response from backend
+                                const existingResponse = data.responses?.find(r => r.question === question.id);
+                                
+                                // Preserve current user input if they're actively typing
+                                const currentResponse = this.responses[question.id];
+                                const hasUnsavedInput = currentResponse && 
+                                                       currentResponse.answer && 
+                                                       currentResponse.answer.trim() !== '' &&
+                                                       (!existingResponse || currentResponse.answer !== existingResponse.answer);
+                                
+                                if (hasUnsavedInput) {
+                                    // User has unsaved input - preserve it and merge with backend data
+                                    this.responses[question.id] = {
+                                        answer: currentResponse.answer, // Keep user's current input
+                                        evidence: currentResponse.evidence || existingResponse?.evidence || '',
+                                        notes: currentResponse.notes || existingResponse?.notes || '',
+                                        files: currentResponse.files || [], // Preserve files being uploaded
+                                        responseId: existingResponse?.id || currentResponse.responseId || null
+                                    };
+                                    if (existingResponse) {
+                                        this.responses[question.id].existingResponse = existingResponse;
+                                    }
+                                } else {
+                                    // No unsaved input - safe to load from backend
+                                    this.responses[question.id] = {
+                                        answer: existingResponse?.answer || '',
+                                        evidence: existingResponse?.evidence || '',
+                                        notes: existingResponse?.notes || '',
+                                        files: [], // New files to upload
+                                        responseId: existingResponse?.id || null // Store response ID if exists
+                                    };
+                                    // Store existing response for file display
+                                    if (existingResponse) {
+                                        this.responses[question.id].existingResponse = existingResponse;
+                                    }
+                                }
+                            });
+                            
+                            // Log completion percentage for debugging
+                            const backendCompletion = data.completion_percentage || 0;
+                            const localCompletion = this.calculateProgress();
+                            const displayCompletion = this.getDisplayCompletion();
+                            console.log(`Questionnaire loaded - Backend: ${backendCompletion}%, Local: ${localCompletion}%, Display: ${displayCompletion}%, Status: ${data.status}`);
+                            
+                            // Ensure progress is calculated after loading
+                            // The completion_percentage from backend should be accurate,
+                            // but we'll use calculateProgress() as fallback
+                        } else if (response.status === 404) {
+                            this.error = 'Questionnaire not found or invalid access token.';
+                        } else {
+                            let errorMessage = 'Failed to load questionnaire';
+                            try {
+                                const errorData = await response.json();
+                                errorMessage = errorData.detail || errorData.error || errorMessage;
+                            } catch (e) {
+                                errorMessage = `Server error (${response.status}): ${response.statusText}`;
+                            }
+                            this.error = errorMessage;
+                        }
+                    } catch (error) {
+                        this.error = `An error occurred while loading the questionnaire: ${error.message || 'Network error'}`;
+                        console.error('Error loading questionnaire:', error);
+                        console.error('Token used:', this.token);
+                        console.error('URL attempted:', `/api/questionnaires/vendor/${this.token}/api/`);
+                    } finally {
+                        if (!silent) {
+                            this.loading = false;
+                        }
+                    }
+                },
+
+                getResponse(questionId) {
+                    const response = this.responses[questionId] || { answer: '', evidence: '', notes: '', files: [] };
+                    // Return existing response if available (for file display)
+                    if (response.existingResponse) {
+                        return response.existingResponse;
+                    }
+                    return response;
+                },
+
+                formatFileSize(bytes) {
+                    if (!bytes || bytes === 0) return '0 B';
+                    const k = 1024;
+                    const sizes = ['B', 'KB', 'MB', 'GB'];
+                    const i = Math.floor(Math.log(bytes) / Math.log(k));
+                    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+                },
+
+                handleFileSelect(event, questionId) {
+                    const files = Array.from(event.target.files);
+                    this.addFiles(questionId, files);
+                    event.target.value = ''; // Reset input
+                },
+
+                handleFileDrop(event, questionId) {
+                    this.dragOver = false;
+                    const files = Array.from(event.dataTransfer.files);
+                    this.addFiles(questionId, files);
+                },
+
+                addFiles(questionId, files) {
+                    const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
+                    const MAX_FILES = 10;
+
+                    if (!this.responses[questionId]) {
+                        this.responses[questionId] = { answer: '', evidence: '', notes: '', files: [] };
+                    }
+
+                    const currentFiles = this.responses[questionId].files || [];
+                    
+                    // Check file count limit
+                    if (currentFiles.length + files.length > MAX_FILES) {
+                        alert(`Maximum ${MAX_FILES} files allowed per question. You can add ${MAX_FILES - currentFiles.length} more file(s).`);
+                        return;
+                    }
+
+                    // Validate and add files
+                    files.forEach(file => {
+                        // Check file size
+                        if (file.size > MAX_FILE_SIZE) {
+                            alert(`File "${file.name}" exceeds maximum size of 50 MB.`);
+                            return;
+                        }
+
+                        // Add file to array
+                        this.responses[questionId].files.push({
+                            name: file.name,
+                            size: file.size,
+                            file: file, // Store actual file object
+                            id: Date.now() + Math.random() // Unique ID for removal
+                        });
+                    });
+                },
+
+                removeFile(questionId, fileIndex) {
+                    if (this.responses[questionId] && this.responses[questionId].files) {
+                        this.responses[questionId].files.splice(fileIndex, 1);
+                    }
+                },
+
+                async handleFileUpload(questionId, event) {
+                    const files = Array.from(event.target.files);
+                    if (files.length === 0) return;
+                    
+                    // Initialize response if needed
+                    if (!this.responses[questionId]) {
+                        this.responses[questionId] = { answer: '', evidence: '', notes: '', files: [] };
+                    }
+                    
+                    // Add files to responses array using existing addFiles function
+                    this.addFiles(questionId, files);
+                    
+                    // For file_upload questions, mark as answered when files are uploaded
+                    if (this.responses[questionId].files && this.responses[questionId].files.length > 0) {
+                        this.responses[questionId].answer = 'file_uploaded';
+                    }
+                    
+                    // Auto-save the response with files
+                    try {
+                        await this.saveResponse(questionId, this.responses[questionId], false);
+                        
+                        // Show success feedback
+                        if (window.showToast) {
+                            window.showToast('success', 'File Uploaded', `${files.length} file(s) uploaded successfully!`);
+                        }
+                        
+                        // Reload questionnaire silently to show uploaded files from server
+                        await this.loadQuestionnaire(true);
+                        
+                        // Update progress calculation
+                        this.$nextTick(() => {
+                            this.calculateProgress();
+                        });
+                    } catch (error) {
+                        console.error('Error uploading file:', error);
+                        // Remove files from local state if upload failed
+                        if (this.responses[questionId].files) {
+                            this.responses[questionId].files = this.responses[questionId].files.filter(
+                                f => !files.some(uploadedFile => f.name === uploadedFile.name)
+                            );
+                        }
+                        alert('Failed to upload file: ' + (error.message || 'Unknown error'));
+                    }
+                    
+                    // Reset input to allow selecting same file again
+                    event.target.value = '';
+                },
+
+                async removeUploadedFile(questionId, fileId) {
+                    // Confirm deletion
+                    if (!confirm('Are you sure you want to remove this file? This action cannot be undone.')) {
+                        return;
+                    }
+                    
+                    try {
+                        const response = this.getResponse(questionId);
+                        if (!response || !response.id) {
+                            throw new Error('Response not found. Please refresh the page and try again.');
+                        }
+                        
+                        if (!this.questionnaire || !this.questionnaire.id) {
+                            throw new Error('Questionnaire ID is missing. Please refresh the page and try again.');
+                        }
+                        
+                        // Call DELETE endpoint
+                        const deleteResponse = await fetch(
+                            `/api/questionnaires/vendor/${this.token}/responses/${response.id}/files/${fileId}/download/`,
+                            {
+                                method: 'DELETE'
+                            }
+                        );
+                        
+                        if (!deleteResponse.ok) {
+                            const errorData = await deleteResponse.json().catch(() => ({ error: `HTTP ${deleteResponse.status}: ${deleteResponse.statusText}` }));
+                            throw new Error(errorData.error || errorData.detail || `Failed to delete file (HTTP ${deleteResponse.status})`);
+                        }
+                        
+                        // Show success message
+                        if (window.showToast) {
+                            window.showToast('success', 'File Removed', 'File deleted successfully!');
+                        }
+                        
+                        // Reload questionnaire to update file list
+                        await this.loadQuestionnaire(true);
+                        
+                        // Update progress calculation
+                        this.$nextTick(() => {
+                            this.calculateProgress();
+                        });
+                    } catch (error) {
+                        console.error('Error removing file:', error);
+                        alert('Failed to remove file: ' + (error.message || 'Unknown error'));
+                    }
+                },
+                
+                calculateProgress() {
+                    // Calculate progress based on answered questions
+                    if (!this.questions || this.questions.length === 0) {
+                        return 0;
+                    }
+                    
+                    const answeredCount = this.questions.filter(question => {
+                        const response = this.responses[question.id];
+                        const existingResponse = this.getResponse(question.id);
+                        
+                        // For file_upload questions, check if files are uploaded
+                        if (question.question_type === 'file_upload') {
+                            const hasLocalFiles = response?.files && response.files.length > 0;
+                            const hasServerFiles = existingResponse?.files && existingResponse.files.length > 0;
+                            return hasLocalFiles || hasServerFiles;
+                        }
+                        
+                        // For other questions, check if answer exists
+                        return response && response.answer && response.answer.trim() !== '';
+                    }).length;
+                    
+                    const percentage = Math.round((answeredCount / this.questions.length) * 100);
+                    
+                    return percentage;
+                },
+
+                getDisplayCompletion() {
+                    // Use the maximum of backend completion and local calculation
+                    // This ensures we show the most up-to-date completion percentage
+                    const localProgress = this.calculateProgress();
+                    const backendProgress = this.questionnaire?.completion_percentage || 0;
+                    return Math.max(localProgress, backendProgress);
+                },
+
+                isFormValid() {
+                    // Check if all required questions are answered
+                    const allRequiredAnswered = this.questions.every(question => {
+                        if (!question.is_required) return true;
+                        const response = this.responses[question.id];
+                        const existingResponse = this.getResponse(question.id);
+                        
+                        // For file_upload questions, check if files are uploaded
+                        if (question.question_type === 'file_upload') {
+                            const hasLocalFiles = response?.files && response.files.length > 0;
+                            const hasServerFiles = existingResponse?.files && existingResponse.files.length > 0;
+                            return hasLocalFiles || hasServerFiles;
+                        }
+                        
+                        // For other questions, check if answer exists
+                        return response && response.answer && response.answer.trim() !== '';
+                    });
+                    
+                    // Also check if 100% completion is achieved
+                    const progress = this.calculateProgress();
+                    return allRequiredAnswered && progress >= 100;
+                },
+
+                async saveDraft() {
+                    try {
+                        // Save individual responses as draft sequentially to avoid database lock issues
+                        let hasAnswers = false;
+                        let savedCount = 0;
+                        
+                        for (const [questionId, response] of Object.entries(this.responses)) {
+                            // Check if response has answer text or files (for file_upload questions)
+                            const hasAnswer = response.answer && response.answer.trim() !== '';
+                            const hasFiles = response.files && response.files.length > 0;
+                            
+                            if (hasAnswer || hasFiles) {
+                                await this.saveResponse(parseInt(questionId), response, false);
+                                hasAnswers = true;
+                                savedCount++;
+                                // Small delay between requests to reduce database contention
+                                await new Promise(resolve => setTimeout(resolve, 50));
+                            }
+                        }
+                        
+                        if (!hasAnswers) {
+                            alert('No answers to save.');
+                            return;
+                        }
+                        
+                        // Wait for backend to process all responses and calculate completion
+                        // Add delay based on number of saved responses to ensure backend has processed them
+                        const waitTime = Math.max(500, savedCount * 100); // At least 500ms, or 100ms per response
+                        await new Promise(resolve => setTimeout(resolve, waitTime));
+                        
+                        // Reload questionnaire silently to get updated completion percentage without losing user input
+                        await this.loadQuestionnaire(true);
+                        
+                        // Force another reload after a short delay to ensure completion is calculated
+                        await new Promise(resolve => setTimeout(resolve, 300));
+                        await this.loadQuestionnaire(true);
+                        
+                        // Get current completion percentage
+                        const currentCompletion = this.getDisplayCompletion();
+                        
+                        // Show success message with completion percentage
+                        const message = `Draft saved successfully! Completion: ${currentCompletion}%`;
+                        if (window.showToast) {
+                            window.showToast('success', 'Draft Saved', message);
+                        } else {
+                            alert(message);
+                        }
+                        
+                        console.log(`Draft saved. Current completion: ${currentCompletion}%`);
+                    } catch (error) {
+                        console.error('Error saving draft:', error);
+                        alert('Error saving draft: ' + (error.message || 'Unknown error'));
+                    }
+                },
+
+                async saveResponse(questionId, responseData, final = false) {
+                    try {
+                        const formData = new FormData();
+                        formData.append('answer', responseData.answer || '');
+                        formData.append('evidence', responseData.evidence || '');
+                        formData.append('notes', responseData.notes || '');
+
+                        // Add files if any
+                        if (responseData.files && responseData.files.length > 0) {
+                            responseData.files.forEach((fileObj, index) => {
+                                if (fileObj.file) {
+                                    formData.append('files', fileObj.file);
+                                }
+                            });
+                        }
+
+                        if (!this.questionnaire || !this.questionnaire.id) {
+                            throw new Error('Questionnaire ID is missing. Please refresh the page and try again.');
+                        }
+
+                        const response = await fetch(`/api/questionnaires/${this.questionnaire.id}/questions/${questionId}/response/`, {
+                            method: 'POST',
+                            body: formData
+                        });
+
+                        if (!response.ok) {
+                            const errorData = await response.json().catch(() => ({ error: `HTTP ${response.status}: ${response.statusText}` }));
+                            throw new Error(errorData.error || errorData.detail || `Failed to save response (HTTP ${response.status})`);
+                        }
+
+                        const result = await response.json();
+                        
+                        if (!result || !result.id) {
+                            console.warn('Response saved but no ID returned:', result);
+                        }
+                        
+                        // Update response ID and existing response data
+                        if (result.id) {
+                            if (!this.responses[questionId]) {
+                                this.responses[questionId] = {};
+                            }
+                            // Preserve current answer in case user is still typing
+                            const currentAnswer = this.responses[questionId].answer || '';
+                            this.responses[questionId].responseId = result.id;
+                            this.responses[questionId].existingResponse = result;
+                            // Restore current answer if user was typing
+                            if (currentAnswer && currentAnswer !== result.answer) {
+                                this.responses[questionId].answer = currentAnswer;
+                            }
+                            // Clear uploaded files after successful save (only if no new files)
+                            if (!this.responses[questionId].files || this.responses[questionId].files.length === 0) {
+                                this.responses[questionId].files = [];
+                            }
+                        }
+
+                        // Don't reload questionnaire automatically - it overwrites user input
+                        // Only update completion percentage from backend if available in result
+                        // The completion will be updated when user manually saves draft or submits
+
+                        return result;
+                    } catch (error) {
+                        console.error('Error saving response:', error);
+                        throw error;
+                    }
+                },
+
+                async autoSaveResponse(questionId) {
+                    // Clear existing timer
+                    if (this.autoSaveTimer) {
+                        clearTimeout(this.autoSaveTimer);
+                    }
+
+                    // Set new timer for auto-save
+                    this.autoSaveTimer = setTimeout(async () => {
+                        const response = this.responses[questionId];
+                        if (response && response.answer && response.answer.trim() !== '') {
+                            try {
+                                // Save response silently without reloading page
+                                await this.saveResponse(questionId, response, false);
+                                console.log(`Auto-saved response for question ${questionId}`);
+                                // Update completion percentage locally without full reload
+                                // This prevents page scroll and data loss
+                                this.$nextTick(() => {
+                                    // Force Alpine.js to update the UI
+                                    this.calculateProgress();
+                                });
+                            } catch (error) {
+                                console.warn(`Failed to auto-save response for question ${questionId}:`, error);
+                            }
+                        }
+                    }, this.autoSaveDelay);
+                },
+
+                async submitQuestionnaire() {
+                    // Check if questionnaire is already completed
+                    if (this.questionnaire && this.questionnaire.status === 'completed') {
+                        this.error = 'This questionnaire has already been submitted and cannot be edited.';
+                        return;
+                    }
+
+                    // Validate 100% completion
+                    const progress = this.calculateProgress();
+                    if (progress < 100) {
+                        alert(`Please complete all questions before submitting. Current completion: ${progress}%`);
+                        return;
+                    }
+
+                    if (!this.isFormValid()) {
+                        alert('Please answer all required questions before submitting.');
+                        return;
+                    }
+
+                    // Show confirmation modal
+                    this.showSubmitConfirmationModal = true;
+                },
+
+                async confirmSubmitQuestionnaire() {
+                    // Close confirmation modal
+                    this.showSubmitConfirmationModal = false;
+
+                    // Set submitting state
+                    this.submitting = true;
+                    this.error = '';
+                    this.showBlankPage = false;
+                    this.success = false; // Don't show Thank You until confirmed
+                    
+                    // Scroll to top
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+                    // Set timeout: if still loading after 30 seconds, show error
+                    let timeoutId = setTimeout(() => {
+                        if (this.submitting) {
+                            console.error('Timeout reached (30 seconds). Submission may have failed.');
+                            this.error = 'Submission is taking longer than expected. Please check your connection and try again.';
+                            this.submitting = false;
+                            this.success = false;
+                        }
+                    }, 30000);
+
+                    try {
+                        // First, ensure all questions have responses
+                        const unansweredQuestions = this.questions.filter(question => {
+                            const response = this.responses[question.id];
+                            const hasAnswer = response && response.answer && response.answer.trim() !== '';
+                            return !hasAnswer;
+                        });
+
+                        if (unansweredQuestions.length > 0) {
+                            clearTimeout(timeoutId);
+                            this.error = `Please answer all questions before submitting. ${unansweredQuestions.length} question(s) remaining.`;
+                            this.submitting = false;
+                            return;
+                        }
+
+                        console.log(`Starting to save ${this.questions.length} responses...`);
+
+                        // Save all responses sequentially to avoid database lock issues
+                        let savedCount = 0;
+                        let failedCount = 0;
+                        const saveErrors = [];
+
+                        // Save in order of questions to ensure consistency
+                        for (const question of this.questions) {
+                            const questionId = question.id;
+                            const response = this.responses[questionId];
+                            
+                            // More robust check for answer validity
+                            const hasValidAnswer = response && 
+                                                  response.answer !== null && 
+                                                  response.answer !== undefined && 
+                                                  String(response.answer).trim() !== '';
+                            
+                            if (hasValidAnswer) {
+                                let retries = 0;
+                                const maxRetries = 3;
+                                let saved = false;
+                                
+                                while (!saved && retries < maxRetries) {
+                                    try {
+                                        const result = await this.saveResponse(questionId, response, true);
+                                        
+                                        // Verify response was actually saved
+                                        if (result && (result.id || result.response_id)) {
+                                            savedCount++;
+                                            saved = true;
+                                            console.log(`✓ Saved response ${savedCount}/${this.questions.length} for question ${questionId}`);
+                                        } else {
+                                            if (retries < maxRetries - 1) {
+                                                retries++;
+                                                await new Promise(resolve => setTimeout(resolve, 1000));
+                                                continue;
+                                            } else {
+                                                failedCount++;
+                                                saveErrors.push(`Question ${questionId}: No response ID returned`);
+                                                break;
+                                            }
+                                        }
+                                    } catch (error) {
+                                        retries++;
+                                        const errorMsg = error.message || 'Unknown error';
+                                        
+                                        if (errorMsg.includes('throttled') || errorMsg.includes('throttle') || errorMsg.includes('rate limit')) {
+                                            const waitMatch = errorMsg.match(/(\d+)\s*seconds?/i);
+                                            const waitTime = waitMatch ? parseInt(waitMatch[1]) * 1000 : (retries * 2000);
+                                            
+                                            if (retries < maxRetries) {
+                                                await new Promise(resolve => setTimeout(resolve, waitTime));
+                                                continue;
+                                            } else {
+                                                failedCount++;
+                                                saveErrors.push(`Question ${questionId}: ${errorMsg}`);
+                                                break;
+                                            }
+                                        } else {
+                                            failedCount++;
+                                            saveErrors.push(`Question ${questionId}: ${errorMsg}`);
+                                            saved = true; // Don't retry for non-throttling errors
+                                            break;
+                                        }
+                                    }
+                                }
+                                
+                                // Delay between questions to avoid hitting rate limits
+                                await new Promise(resolve => setTimeout(resolve, 500));
+                            } else {
+                                failedCount++;
+                                saveErrors.push(`Question ${questionId}: No answer provided`);
+                            }
+                        }
+                        
+                        console.log(`Save summary: saved=${savedCount}, failed=${failedCount}, total=${this.questions.length}`);
+
+                        if (failedCount > 0 && failedCount === this.questions.length) {
+                            // All responses failed
+                            clearTimeout(timeoutId);
+                            this.error = `Failed to save responses. Please try again. Errors: ${saveErrors.join('; ')}`;
+                            this.submitting = false;
+                            this.success = false;
+                            return;
+                        }
+
+                        if (failedCount > 0) {
+                            console.warn(`Some responses failed to save (${failedCount}/${this.questions.length}). Continuing with completion check...`);
+                        }
+
+                        // Wait for backend to process all responses and calculate completion
+                        console.log('Waiting for backend to process responses...');
+                        const waitTime = Math.max(2000, this.questions.length * 300); // At least 2 seconds, or 300ms per question
+                        await new Promise(resolve => setTimeout(resolve, waitTime));
+                        
+                        // Poll for completion status with retries
+                        let attempts = 0;
+                        const maxAttempts = 10;
+                        let isCompleted = false;
+                        
+                        while (attempts < maxAttempts && !isCompleted) {
+                            attempts++;
+                            console.log(`Checking completion status (attempt ${attempts}/${maxAttempts})...`);
+                            
+                            // Reload questionnaire to get latest status
+                            await this.loadQuestionnaire();
+                            
+                            const status = this.questionnaire?.status || '';
+                            const completion = this.questionnaire?.completion_percentage || 0;
+                            
+                            console.log(`Status check: status=${status}, completion=${completion}%`);
+                            
+                            // Check if completed
+                            if (status === 'completed' || (completion >= 100 && savedCount === this.questions.length)) {
+                                isCompleted = true;
+                                console.log('✅ Questionnaire completed!');
+                                break;
+                            }
+                            
+                            // Wait before next attempt
+                            if (attempts < maxAttempts) {
+                                await new Promise(resolve => setTimeout(resolve, 1500));
+                            }
+                        }
+                        
+                        // Clear timeout
+                        clearTimeout(timeoutId);
+                        
+                        // Final status check
+                        const finalStatus = this.questionnaire?.status || '';
+                        const finalCompletion = this.questionnaire?.completion_percentage || 0;
+                        
+                        console.log(`Final check: status=${finalStatus}, completion=${finalCompletion}%, saved=${savedCount}/${this.questions.length}, failed=${failedCount}`);
+                        
+                        // Show Thank You message only if confirmed completed
+                        if (finalStatus === 'completed' || (finalCompletion >= 100 && savedCount === this.questions.length && failedCount === 0)) {
+                            this.success = true;
+                            this.showBlankPage = false;
+                            this.error = '';
+                            this.responses = {};
+                            console.log('✅ Questionnaire completed successfully! Showing thank you message.');
+                        } else {
+                            // If still not completed, show error
+                            const totalQuestions = this.questions.length;
+                            const answeredCount = Object.values(this.responses).filter(r => 
+                                r && r.answer !== null && r.answer !== undefined && String(r.answer).trim() !== ''
+                            ).length;
+                            
+                            console.error(`❌ Failed to complete: status=${finalStatus}, completion=${finalCompletion}%, answered=${answeredCount}/${totalQuestions}, saved=${savedCount}, failed=${failedCount}`);
+                            
+                            this.success = false;
+                            
+                            if (saveErrors.length > 0) {
+                                this.error = `Failed to save some responses. Please try again. Errors: ${saveErrors.join('; ')}`;
+                            } else if (savedCount < this.questions.length) {
+                                this.error = `Only ${savedCount} out of ${this.questions.length} responses were saved. Please try again.`;
+                            } else if (finalCompletion < 100) {
+                                this.error = `Completion is ${finalCompletion}%. Please ensure all questions are answered and try again.`;
+                            } else {
+                                this.error = `Submission may not have completed properly. Please try again or contact support.`;
+                            }
+                        }
+                    } catch (error) {
+                        console.error('❌ Error submitting questionnaire:', error);
+                        clearTimeout(timeoutId);
+                        this.error = error.message || 'Failed to submit questionnaire. Please try again or contact support.';
+                        this.showBlankPage = false;
+                        this.success = false;
+                    } finally {
+                        this.submitting = false;
+                    }
+                },
+
+
+                formatDate(dateString) {
+                    if (!dateString) return '';
+                    const date = new Date(dateString);
+                    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+                }
+            }
+        }
+    </script>
+</body>
+</html>
+

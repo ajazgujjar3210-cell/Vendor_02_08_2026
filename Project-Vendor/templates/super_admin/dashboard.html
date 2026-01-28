@@ -1,0 +1,597 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Super Admin Dashboard - CXOC - Vendor Assessment{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="superAdminDashboard()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">Super Admin Dashboard</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Platform-wide analytics and management</p>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <!-- Total Organizations -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Total Organizations</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-blue-900 to-purple-600 bg-clip-text text-transparent" x-text="stats.total_organizations || 0">0</p>
+                </div>
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-900 to-purple-600 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-building text-white text-2xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Users -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Total Users</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent" x-text="stats.total_users || 0">0</p>
+                </div>
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-users text-white text-2xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Vendors -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Total Vendors</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent" x-text="stats.total_vendors || 0">0</p>
+                </div>
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-handshake text-white text-2xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Organizations -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Active Organizations</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-purple-500 to-pink-500 bg-clip-text text-transparent" x-text="stats.active_organizations || 0">0</p>
+                </div>
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-check-circle text-white text-2xl"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700">
+        <div class="border-b border-gray-200 dark:border-slate-700">
+            <nav class="flex -mb-px">
+                <button @click="activeTab = 'organizations'" 
+                        :class="activeTab === 'organizations' ? 'border-blue-600 text-blue-600 dark:text-blue-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'"
+                        class="px-6 py-4 text-sm font-medium border-b-2 transition-colors">
+                    Organizations
+                </button>
+                <button @click="activeTab = 'users'" 
+                        :class="activeTab === 'users' ? 'border-blue-600 text-blue-600 dark:text-blue-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'"
+                        class="px-6 py-4 text-sm font-medium border-b-2 transition-colors">
+                    Users
+                </button>
+                <button @click="activeTab = 'analytics'" 
+                        :class="activeTab === 'analytics' ? 'border-blue-600 text-blue-600 dark:text-blue-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'"
+                        class="px-6 py-4 text-sm font-medium border-b-2 transition-colors">
+                    Analytics
+                </button>
+            </nav>
+        </div>
+
+        <!-- Organizations Tab -->
+        <div x-show="activeTab === 'organizations'" class="p-6">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100">Organizations</h2>
+                <button @click="showCreateOrgModal = true" 
+                        class="px-6 py-3 bg-gradient-to-r from-blue-900 to-purple-600 text-white font-semibold rounded-lg shadow-lg hover:from-blue-800 hover:to-purple-700 transition-all duration-200 flex items-center">
+                    <i class="fas fa-plus mr-2"></i>
+                    Create Organization
+                </button>
+            </div>
+
+            <div x-show="loading" class="text-center py-12">
+                <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-900 border-t-transparent"></div>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-4">Loading organizations...</p>
+            </div>
+
+            <div x-show="!loading && organizations.length > 0" class="space-y-4">
+                <template x-for="org in organizations" :key="org.id">
+                    <div class="bg-gradient-to-br from-white to-gray-50 dark:from-slate-700 dark:to-slate-800 rounded-lg border border-gray-200 dark:border-slate-600 p-6 hover:shadow-lg transition-all">
+                        <div class="flex items-start justify-between">
+                            <div class="flex-1">
+                                <div class="flex items-center space-x-3 mb-2">
+                                    <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" x-text="org.name"></h3>
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                                          :class="org.is_active ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'"
+                                          x-text="org.is_active ? 'Active' : 'Inactive'"></span>
+                                </div>
+                                <p class="text-sm text-slate-600 dark:text-slate-400 mb-4" x-text="org.description || 'No description'"></p>
+                                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                    <div>
+                                        <span class="text-slate-500 dark:text-slate-400">Created:</span>
+                                        <p class="font-medium text-slate-900 dark:text-slate-100" x-text="formatDate(org.created_at)"></p>
+                                    </div>
+                                    <div>
+                                        <span class="text-slate-500 dark:text-slate-400">Users:</span>
+                                        <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.user_count || 0"></p>
+                                    </div>
+                                    <div>
+                                        <span class="text-slate-500 dark:text-slate-400">Vendors:</span>
+                                        <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.vendor_count || 0"></p>
+                                    </div>
+                                    <div>
+                                        <span class="text-slate-500 dark:text-slate-400">Status:</span>
+                                        <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.is_active ? 'Active' : 'Inactive'"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="ml-4 flex flex-col space-y-2">
+                                <button @click="editOrganization(org)" 
+                                        class="px-4 py-2 text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/30">
+                                    <i class="fas fa-edit mr-2"></i>Edit
+                                </button>
+                                <button @click="toggleOrganizationStatus(org.id, !org.is_active)" 
+                                        class="px-4 py-2 text-sm font-medium text-white rounded-lg"
+                                        :class="org.is_active ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'">
+                                    <i :class="org.is_active ? 'fas fa-ban' : 'fas fa-check'" class="mr-2"></i>
+                                    <span x-text="org.is_active ? 'Deactivate' : 'Activate'"></span>
+                                </button>
+                                <button @click="deleteOrganization(org)" 
+                                        class="px-4 py-2 text-sm font-medium text-white bg-red-600 dark:bg-red-700 rounded-lg hover:bg-red-700 dark:hover:bg-red-800">
+                                    <i class="fas fa-trash mr-2"></i>Delete
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div x-show="!loading && organizations.length === 0" class="text-center py-12">
+                <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+                    <i class="fas fa-building text-slate-400 dark:text-slate-500 text-2xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No organizations found</h3>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">Create your first organization to get started</p>
+                <button @click="showCreateOrgModal = true" 
+                        class="px-6 py-3 bg-gradient-to-r from-blue-900 to-purple-600 text-white font-semibold rounded-lg shadow-lg hover:from-blue-800 hover:to-purple-700 transition-all duration-200">
+                    Create Organization
+                </button>
+            </div>
+        </div>
+
+        <!-- Users Tab -->
+        <div x-show="activeTab === 'users'" class="p-6">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100">All Users</h2>
+            </div>
+
+            <div x-show="loading" class="text-center py-12">
+                <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-900 border-t-transparent"></div>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-4">Loading users...</p>
+            </div>
+
+            <div x-show="!loading && users.length > 0" class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                    <thead class="bg-gray-50 dark:bg-slate-700">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">User</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Role</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Organization</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Status</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                        <template x-for="user in users" :key="user.id">
+                            <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <div>
+                                        <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="user.username"></div>
+                                        <div class="text-sm text-slate-500 dark:text-slate-400" x-text="user.email"></div>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                                          :class="{
+                                              'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400': user.role === 'super_admin',
+                                              'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400': user.role === 'organization_admin',
+                                              'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400': user.role === 'simple_user',
+                                              'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300': user.role === 'view_only'
+                                          }"
+                                          x-text="user.role"></span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="text-sm text-slate-600 dark:text-slate-400" x-text="user.organization_name || 'No Organization'"></span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                                          :class="user.is_active ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'"
+                                          x-text="user.is_active ? 'Active' : 'Inactive'"></span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                    <button @click="editUser(user)" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 mr-3">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+            <div x-show="!loading && users.length === 0" class="text-center py-12">
+                <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+                    <i class="fas fa-users text-slate-400 dark:text-slate-500 text-2xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No users found</h3>
+            </div>
+        </div>
+
+        <!-- Analytics Tab -->
+        <div x-show="activeTab === 'analytics'" class="p-6">
+            <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100 mb-6">Platform Analytics</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-gradient-to-br from-white to-gray-50 dark:from-slate-700 dark:to-slate-800 rounded-lg border border-gray-200 dark:border-slate-600 p-6">
+                    <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-4">Organizations by Status</h3>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-slate-600 dark:text-slate-400">Active</span>
+                            <span class="text-sm font-bold text-slate-900 dark:text-slate-100" x-text="stats.active_organizations || 0"></span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-slate-600 dark:text-slate-400">Inactive</span>
+                            <span class="text-sm font-bold text-slate-900 dark:text-slate-100" x-text="(stats.total_organizations || 0) - (stats.active_organizations || 0)"></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gradient-to-br from-white to-gray-50 dark:from-slate-700 dark:to-slate-800 rounded-lg border border-gray-200 dark:border-slate-600 p-6">
+                    <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-4">Users by Role</h3>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-slate-600 dark:text-slate-400">Super Admins</span>
+                            <span class="text-sm font-bold text-slate-900 dark:text-slate-100" x-text="stats.super_admins || 0"></span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-slate-600 dark:text-slate-400">Org Admins</span>
+                            <span class="text-sm font-bold text-slate-900 dark:text-slate-100" x-text="stats.org_admins || 0"></span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-slate-600 dark:text-slate-400">Simple Users</span>
+                            <span class="text-sm font-bold text-slate-900 dark:text-slate-100" x-text="stats.simple_users || 0"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create/Edit Organization Modal -->
+    <div x-show="showCreateOrgModal || showEditOrgModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+         @click.self="closeOrgModal()">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-2xl w-full mx-4">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                        <span x-show="showCreateOrgModal">Create Organization</span>
+                        <span x-show="showEditOrgModal">Edit Organization</span>
+                    </h2>
+                    <button @click="closeOrgModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="saveOrganization()" class="p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Organization Name *</label>
+                    <input type="text" x-model="orgForm.name" required
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Description</label>
+                    <textarea x-model="orgForm.description" rows="3"
+                              class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                        Point of Contact (POC) Email *
+                        <span class="text-xs text-slate-500 dark:text-slate-400 ml-1">(Invitation will be sent to this email)</span>
+                    </label>
+                    <input type="email" x-model="orgForm.invitation_email" required
+                           placeholder="poc@example.com"
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                        An invitation link will be sent to this email address for account setup.
+                    </p>
+                </div>
+
+                <div class="flex items-center">
+                    <input type="checkbox" x-model="orgForm.is_active" 
+                           class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                    <label class="ml-2 text-sm text-slate-700 dark:text-slate-300">Active</label>
+                </div>
+
+                <div x-show="formError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="formError"></p>
+                </div>
+
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="closeOrgModal()" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-900 to-purple-600 rounded-lg hover:from-blue-800 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span x-show="!saving">Save Organization</span>
+                        <span x-show="saving">Saving...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+function superAdminDashboard() {
+    return {
+        loading: false,
+        activeTab: 'organizations',
+        organizations: [],
+        users: [],
+        stats: {
+            total_organizations: 0,
+            total_users: 0,
+            total_vendors: 0,
+            active_organizations: 0,
+            super_admins: 0,
+            org_admins: 0,
+            simple_users: 0
+        },
+        showCreateOrgModal: false,
+        showEditOrgModal: false,
+        selectedOrg: null,
+        saving: false,
+        formError: '',
+        orgForm: {
+            name: '',
+            description: '',
+            invitation_email: '',
+            is_active: true
+        },
+
+        async init() {
+            await Promise.all([
+                this.loadStats(),
+                this.loadOrganizations(),
+                this.loadUsers()
+            ]);
+        },
+
+        async loadStats() {
+            try {
+                const token = localStorage.getItem('access_token');
+                // We'll create an endpoint for this, for now calculate from data
+                await Promise.all([
+                    this.loadOrganizations(),
+                    this.loadUsers()
+                ]);
+                this.calculateStats();
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        },
+
+        calculateStats() {
+            this.stats.total_organizations = this.organizations.length;
+            this.stats.active_organizations = this.organizations.filter(o => o.is_active).length;
+            this.stats.total_users = this.users.length;
+            this.stats.super_admins = this.users.filter(u => u.role === 'super_admin').length;
+            this.stats.org_admins = this.users.filter(u => u.role === 'organization_admin').length;
+            this.stats.simple_users = this.users.filter(u => u.role === 'simple_user').length;
+            // Total vendors would need a separate API call
+        },
+
+        async loadOrganizations() {
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/organizations/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.organizations = data.results || data || [];
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                }
+            } catch (error) {
+                console.error('Error loading organizations:', error);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async loadUsers() {
+            try {
+                const token = localStorage.getItem('access_token');
+                // We'll need to create a super admin users endpoint
+                // For now, this is a placeholder
+                this.users = [];
+            } catch (error) {
+                console.error('Error loading users:', error);
+            }
+        },
+
+        async saveOrganization() {
+            this.saving = true;
+            this.formError = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const url = this.showEditOrgModal 
+                    ? `/api/organizations/${this.selectedOrg.id}/`
+                    : '/api/organizations/';
+                
+                const method = this.showEditOrgModal ? 'PUT' : 'POST';
+                
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(this.orgForm)
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.closeOrgModal();
+                    await this.loadOrganizations();
+                    await this.loadStats();
+                    
+                    // Show success message
+                    if (window.showToast) {
+                        if (this.showCreateOrgModal) {
+                            window.showToast('success', 'Organization Created', 'Organization created successfully! Invitation email has been sent to the POC.');
+                        } else {
+                            window.showToast('success', 'Organization Updated', 'Organization updated successfully!');
+                        }
+                    }
+                } else {
+                    const data = await response.json();
+                    this.formError = data.error || data.detail || 'Failed to save organization';
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while saving the organization';
+                console.error('Error saving organization:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        editOrganization(org) {
+            this.selectedOrg = org;
+            this.orgForm = {
+                name: org.name || '',
+                description: org.description || '',
+                invitation_email: org.invitation_email || '',
+                is_active: org.is_active !== undefined ? org.is_active : true
+            };
+            this.showEditOrgModal = true;
+        },
+
+        async toggleOrganizationStatus(id, isActive) {
+            if (!confirm(`Are you sure you want to ${isActive ? 'activate' : 'deactivate'} this organization?`)) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/organizations/${id}/`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ is_active: isActive })
+                });
+
+                if (response.ok) {
+                    await this.loadOrganizations();
+                    await this.loadStats();
+                } else {
+                    const data = await response.json();
+                    alert(data.error || 'Failed to update organization status');
+                }
+            } catch (error) {
+                console.error('Error updating organization:', error);
+                alert('An error occurred while updating the organization');
+            }
+        },
+
+        async deleteOrganization(org) {
+            if (!confirm(`Are you sure you want to delete "${org.name}"? This action cannot be undone and will delete all associated users, vendors, and data.`)) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/organizations/${org.id}/`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    await this.loadOrganizations();
+                    await this.loadStats();
+                    
+                    // Show success message
+                    if (window.showToast) {
+                        window.showToast('success', 'Organization Deleted', `Organization "${org.name}" has been deleted successfully.`);
+                    }
+                } else {
+                    const data = await response.json();
+                    alert(data.error || 'Failed to delete organization');
+                }
+            } catch (error) {
+                console.error('Error deleting organization:', error);
+                alert('An error occurred while deleting the organization');
+            }
+        },
+
+        editUser(user) {
+            // Navigate to user edit page or show modal
+            console.log('Edit user:', user);
+        },
+
+        formatDate(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleDateString();
+        },
+
+        closeOrgModal() {
+            this.showCreateOrgModal = false;
+            this.showEditOrgModal = false;
+            this.formError = '';
+            this.selectedOrg = null;
+            this.orgForm = {
+                name: '',
+                description: '',
+                invitation_email: '',
+                is_active: true
+            };
+        }
+    }
+}
+</script>
+{% endblock %}
+
+<style>
+[x-cloak] { display: none !important; }
+</style>
+{% endblock %}
+

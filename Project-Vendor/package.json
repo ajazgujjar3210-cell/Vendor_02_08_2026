@@ -1,0 +1,33 @@
+{
+  "name": "project-vendor",
+  "version": "1.0.0",
+  "description": "A comprehensive cybersecurity vendor risk management system built with Django.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build-css": "postcss ./static/css/input.css -o ./static/css/output.css --minify",
+    "watch-css": "postcss ./static/css/input.css -o ./static/css/output.css --watch",
+    "dev-css": "postcss ./static/css/input.css -o ./static/css/output.css"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/helloumer/Project-Vendor.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/helloumer/Project-Vendor/issues"
+  },
+  "homepage": "https://github.com/helloumer/Project-Vendor#readme",
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
+    "autoprefixer": "^10.4.23",
+    "postcss": "^8.5.6",
+    "postcss-cli": "^11.0.1",
+    "tailwindcss": "^4.1.18"
+  }
+}

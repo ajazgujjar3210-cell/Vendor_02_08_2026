@@ -1,0 +1,1572 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+
+{% block title %}Security Scans{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="scansPage()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">Security Scans</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Initiate and monitor security scans for target URLs</p>
+        </div>
+        <button x-show="userRole !== 'view_only'"
+                @click="showInitiateModal = true" 
+                class="px-6 py-3 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] text-white font-semibold rounded-lg shadow-lg shadow-[#00C8FF]/30 hover:from-[#00B8E6] hover:to-[#0055E6] hover:shadow-[#00C8FF]/50 transition-all duration-200 flex items-center">
+            <i class="fas fa-shield-alt mr-2"></i>
+            Initiate Scan
+        </button>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Total Scans</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-blue-900 to-purple-600 bg-clip-text text-transparent" x-text="stats.total_scans || 0">0</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-900 to-purple-600 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-shield-alt text-white"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Completed</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent" x-text="stats.completed_scans || 0">0</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-check-circle text-white"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Running</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent" x-text="stats.running_scans || 0">0</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-spinner text-white" :class="{'fa-spin': (stats.running_scans || 0) > 0}"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Failed</p>
+                    <p class="text-3xl font-bold bg-gradient-to-r from-red-500 to-rose-500 bg-clip-text text-transparent" x-text="stats.failed_scans || 0">0</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-red-500 to-rose-500 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-exclamation-triangle text-white"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Status</label>
+                <select x-model="filters.status" 
+                        @change="currentPage = 1; loadScans()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <option value="">All Status</option>
+                    <option value="queued">Queued</option>
+                    <option value="running">Running</option>
+                    <option value="completed">Completed</option>
+                    <option value="failed">Failed</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Scan Type</label>
+                <select x-model="filters.scan_type" 
+                        @change="currentPage = 1; loadScans()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <option value="">All Types</option>
+                    <option value="quick">Quick Scan</option>
+                    <option value="standard">Standard Scan</option>
+                </select>
+            </div>
+
+            <div class="flex items-end">
+                <button @click="currentPage = 1; loadScans()" 
+                        class="w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-lg shadow-md shadow-[#00C8FF]/30 hover:from-[#00B8E6] hover:to-[#0055E6] hover:shadow-[#00C8FF]/50 transition-all duration-200">
+                    <i class="fas fa-sync-alt mr-2"></i>Refresh
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scans List -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+        <div x-show="loading" class="p-12 text-center">
+            <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-900 border-t-transparent"></div>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-4">Loading scans...</p>
+        </div>
+
+        <div x-show="!loading && scans.length > 0" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                <thead class="bg-gray-50 dark:bg-slate-700">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Target URL</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Scan Type</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Progress</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Risk Score</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Findings</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Created</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                    <template x-for="scan in scans" :key="scan.id">
+                        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="scan.target_url"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400" x-text="scan.scan_type"></span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold inline-flex items-center"
+                                      :class="{
+                                          'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400': scan.status === 'queued',
+                                          'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400': scan.status === 'running',
+                                          'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400': scan.status === 'completed',
+                                          'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400': scan.status === 'failed'
+                                      }">
+                                    <span x-text="scan.status"></span>
+                                    <i x-show="scan.status === 'running'" class="fas fa-spinner fa-spin ml-1"></i>
+                                </span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div x-show="scan.status === 'running' || scan.status === 'queued'" class="w-32">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-medium text-slate-600 dark:text-slate-400" x-text="(scan.progress_percentage || 0) + '%'"></span>
+                                    </div>
+                                    <div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-2">
+                                        <div class="bg-gradient-to-r from-blue-600 to-purple-600 h-2 rounded-full transition-all duration-300"
+                                             :style="`width: ${scan.progress_percentage || 0}%`"></div>
+                                    </div>
+                                </div>
+                                <div x-show="scan.status === 'completed' || scan.status === 'failed'" class="text-xs text-slate-500 dark:text-slate-500">
+                                    <span x-show="scan.status === 'completed'">100%</span>
+                                    <span x-show="scan.status === 'failed'">Failed</span>
+                                </div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="scan.risk_score + '%'"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm text-slate-600 dark:text-slate-400" x-text="scan.findings_count + ' findings'"></div>
+                                <div x-show="scan.critical_findings_count > 0" class="text-xs text-red-600 dark:text-red-400" x-text="scan.critical_findings_count + ' critical'"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm text-slate-600 dark:text-slate-400" x-text="formatDate(scan.created_at)"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                <div class="flex items-center space-x-2">
+                                <button @click="viewScanDetails(scan.id)"
+                                            class="text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300">
+                                    <i class="fas fa-eye"></i> Details
+                                </button>
+                                    <button x-show="(scan.status === 'running' || scan.status === 'queued') && userRole !== 'view_only'" 
+                                        @click="stopScan(scan.id)"
+                                            class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">
+                                    <i class="fas fa-stop"></i> Stop
+                                </button>
+                                <button x-show="scan.status === 'running' || scan.status === 'queued'" 
+                                        @click="refreshScan(scan.id)"
+                                            class="text-[#00C8FF] dark:text-[#00C8FF] hover:text-[#0066FF] dark:hover:text-[#0066FF] transition-colors duration-200">
+                                    <i class="fas fa-sync-alt"></i> Refresh
+                                </button>
+                                    <button x-show="(userRole === 'organization_admin' || userRole === 'super_admin') && (scan.status === 'completed' || scan.status === 'failed')" 
+                                            @click="deleteScan(scan.id)"
+                                            class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">
+                                        <i class="fas fa-trash"></i> Delete
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+
+        <div x-show="!loading && scans.length === 0" class="p-12 text-center">
+            <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+                <i class="fas fa-shield-alt text-slate-400 dark:text-slate-500 text-2xl"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No scans found</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">Initiate a security scan to get started</p>
+        </div>
+
+        <!-- Pagination -->
+        <div x-show="!loading && scans.length > 0" class="bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/50 dark:to-slate-800/50 px-6 py-5 border-t-2 border-gray-200/50 dark:border-slate-700/50 flex items-center justify-between backdrop-blur-sm">
+            <div class="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                Showing <span class="font-bold text-slate-900 dark:text-slate-100" x-text="scans.length"></span> of <span class="font-bold text-slate-900 dark:text-slate-100" x-text="totalCount"></span> scans
+            </div>
+            <div class="flex items-center space-x-3">
+                <button @click="previousPage()" 
+                        :disabled="currentPage === 1"
+                        class="px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-600 border-2 border-gray-200 dark:border-slate-500 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-500 hover:border-blue-500 dark:hover:border-blue-500 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                    <i class="fas fa-chevron-left mr-1.5"></i>
+                    Previous
+                </button>
+                <span class="text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-600 px-4 py-2.5 rounded-xl border-2 border-gray-200 dark:border-slate-500 shadow-sm">
+                    Page <span class="font-bold text-blue-600 dark:text-blue-400" x-text="currentPage"></span> of <span class="font-bold text-blue-600 dark:text-blue-400" x-text="totalPages"></span>
+                </span>
+                <button @click="nextPage()" 
+                        :disabled="currentPage >= totalPages"
+                        class="px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-600 border-2 border-gray-200 dark:border-slate-500 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-500 hover:border-blue-500 dark:hover:border-blue-500 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transition-all duration-200 shadow-sm hover:shadow-md">
+                    Next
+                    <i class="fas fa-chevron-right ml-1.5"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scan Details Modal -->
+    <template x-if="showScanDetails">
+        <div x-cloak
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+             @click.self="closeScanDetails()">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700 sticky top-0 bg-white dark:bg-slate-800 z-10">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100" x-text="selectedScan?.target_url || 'Scan Details'"></h2>
+                    </div>
+                    <button @click="closeScanDetails()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div x-show="selectedScan" class="p-6 space-y-6">
+                <!-- Action Buttons -->
+                <div class="flex justify-end space-x-3 pb-4 border-b border-gray-200 dark:border-slate-700">
+                    <!-- Download Report Button (for all users when scan is completed) -->
+                    <button x-show="selectedScan?.status === 'completed'"
+                            @click="downloadReport(selectedScan.id)"
+                            class="px-4 py-2 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] hover:from-[#00B8E6] hover:to-[#0055E6] text-white rounded-lg font-medium transition-all duration-200 shadow-md shadow-[#00C8FF]/30 hover:shadow-[#00C8FF]/50 flex items-center">
+                        <i class="fas fa-download mr-2"></i>
+                        Download Report
+                    </button>
+                    <!-- Delete Button (for admins only) -->
+                    <button x-show="(userRole === 'organization_admin' || userRole === 'super_admin') && (selectedScan?.status === 'completed' || selectedScan?.status === 'failed')"
+                            @click="deleteScan(selectedScan.id)"
+                            class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors flex items-center">
+                        <i class="fas fa-trash mr-2"></i>
+                        Delete Scan
+                    </button>
+                </div>
+                
+                <!-- Status and Progress -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4">
+                        <label class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Status</label>
+                        <div>
+                            <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                                  :class="{
+                                      'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400': selectedScan?.status === 'queued',
+                                      'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400': selectedScan?.status === 'running',
+                                      'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400': selectedScan?.status === 'completed',
+                                      'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400': selectedScan?.status === 'failed'
+                                  }"
+                                  x-text="selectedScan?.status">
+                            </span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4">
+                        <label class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Risk Score</label>
+                        <div class="text-lg font-bold text-slate-900 dark:text-slate-100" x-text="selectedScan?.risk_score + '%'"></div>
+                    </div>
+                </div>
+
+                <!-- Progress Bar -->
+                <div x-show="selectedScan?.status === 'running' || selectedScan?.status === 'queued'">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Progress</label>
+                        <span class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="(selectedScan?.progress_percentage || 0) + '%'"></span>
+                    </div>
+                    <div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-3">
+                        <div class="bg-gradient-to-r from-blue-600 to-purple-600 h-3 rounded-full transition-all duration-300"
+                             :style="`width: ${selectedScan?.progress_percentage || 0}%`"></div>
+                    </div>
+                </div>
+
+                <!-- Compliance Status Chart -->
+                <div x-show="selectedScan?.status === 'completed' && selectedScan?.findings && selectedScan.findings.length > 0" 
+                     class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 flex items-center">
+                            <i class="fas fa-chart-pie text-[#00C8FF] mr-2"></i>
+                            Compliance Status
+                        </h3>
+                        <span class="text-xs text-slate-500 dark:text-slate-400">Based on scan results</span>
+                    </div>
+                    <div class="flex items-center justify-center">
+                        <div class="relative w-64 h-64">
+                            <canvas id="complianceStatusChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div class="text-center">
+                            <div class="w-3 h-3 rounded-full bg-emerald-500 mx-auto mb-1"></div>
+                            <p class="text-xs font-semibold text-slate-900 dark:text-slate-100" x-text="getComplianceStatus().compliant"></p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Compliant</p>
+                        </div>
+                        <div class="text-center">
+                            <div class="w-3 h-3 rounded-full bg-amber-500 mx-auto mb-1"></div>
+                            <p class="text-xs font-semibold text-slate-900 dark:text-slate-100" x-text="getComplianceStatus().warning"></p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Warning</p>
+                        </div>
+                        <div class="text-center">
+                            <div class="w-3 h-3 rounded-full bg-orange-500 mx-auto mb-1"></div>
+                            <p class="text-xs font-semibold text-slate-900 dark:text-slate-100" x-text="getComplianceStatus().nonCompliant"></p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Non-Compliant</p>
+                        </div>
+                        <div class="text-center">
+                            <div class="w-3 h-3 rounded-full bg-red-500 mx-auto mb-1"></div>
+                            <p class="text-xs font-semibold text-slate-900 dark:text-slate-100" x-text="getComplianceStatus().critical"></p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Critical</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Scan Metadata -->
+                <div x-show="selectedScan?.scan_metadata && Object.keys(selectedScan.scan_metadata).length > 0">
+                    <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-3">Scan Metadata</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Subdomains -->
+                        <div x-show="selectedScan?.scan_metadata?.subdomains && selectedScan.scan_metadata.subdomains.length > 0" 
+                             class="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4">
+                            <h4 class="font-semibold text-slate-900 dark:text-slate-100 mb-2">Discovered Subdomains</h4>
+                            <div class="space-y-1 max-h-32 overflow-y-auto">
+                                <template x-for="subdomain in (selectedScan?.scan_metadata?.subdomains || [])" :key="subdomain">
+                                    <div class="text-sm text-slate-600 dark:text-slate-400 font-mono" x-text="subdomain"></div>
+                                </template>
+                            </div>
+                        </div>
+                        
+                        <!-- SSL Certificate Info -->
+                        <div x-show="selectedScan?.scan_metadata?.ssl_certificate" 
+                             class="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4">
+                            <h4 class="font-semibold text-slate-900 dark:text-slate-100 mb-2">SSL Certificate</h4>
+                            <div class="space-y-1 text-sm">
+                                <div x-show="selectedScan?.scan_metadata?.ssl_certificate?.subject">
+                                    <span class="text-slate-600 dark:text-slate-400">Subject:</span>
+                                    <span class="text-slate-900 dark:text-slate-100 ml-2" x-text="selectedScan.scan_metadata.ssl_certificate.subject"></span>
+                                </div>
+                                <div x-show="selectedScan?.scan_metadata?.ssl_certificate?.days_until_expiry !== undefined">
+                                    <span class="text-slate-600 dark:text-slate-400">Days until expiry:</span>
+                                    <span class="text-slate-900 dark:text-slate-100 ml-2" x-text="selectedScan.scan_metadata.ssl_certificate.days_until_expiry"></span>
+                                </div>
+                                <div x-show="selectedScan?.scan_metadata?.ssl_certificate?.tls_version">
+                                    <span class="text-slate-600 dark:text-slate-400">TLS Version:</span>
+                                    <span class="text-slate-900 dark:text-slate-100 ml-2" x-text="selectedScan.scan_metadata.ssl_certificate.tls_version"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Progress Log -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">Live Activity Feed</h3>
+                        <div class="flex items-center space-x-2 text-xs text-slate-500 dark:text-slate-400">
+                            <span x-show="selectedScan?.status === 'running' || selectedScan?.status === 'queued'">
+                                <i class="fas fa-circle text-green-500 animate-pulse mr-1"></i>Live
+                            </span>
+                        </div>
+                    </div>
+                    <div id="progress-log-container" class="space-y-2 max-h-64 overflow-y-auto bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3">
+                        <template x-for="(log, index) in (selectedScan?.progress_log || [])" :key="index">
+                            <div class="flex items-start space-x-3 p-2 bg-white dark:bg-slate-800 rounded-lg border-l-4 transition-all"
+                                 :class="{
+                                     'border-blue-500': log.status === 'info',
+                                     'border-yellow-500': log.status === 'warning',
+                                     'border-red-500': log.status === 'error',
+                                     'border-green-500': log.status === 'success'
+                                 }">
+                                <div class="flex-shrink-0 mt-1">
+                                    <i class="fas text-xs"
+                                       :class="{
+                                           'fa-info-circle text-blue-500': log.status === 'info',
+                                           'fa-exclamation-triangle text-yellow-500': log.status === 'warning',
+                                           'fa-times-circle text-red-500': log.status === 'error',
+                                           'fa-check-circle text-green-500': log.status === 'success'
+                                       }"></i>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="filterScanMessage(log.message)"></div>
+                                    <div class="flex items-center space-x-2 mt-1">
+                                        <span class="text-xs text-slate-500 dark:text-slate-400" x-text="new Date(log.timestamp).toLocaleTimeString()"></span>
+                                    </div>
+                                    <div x-show="log.details" class="mt-1 text-xs text-slate-600 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-900 p-1 rounded">
+                                        <span x-text="JSON.stringify(log.details, null, 2)"></span>
+                                    </div>
+                                </div>
+                                <div class="flex-shrink-0 text-xs font-semibold text-slate-600 dark:text-slate-400" x-text="log.percentage + '%'"></div>
+                            </div>
+                        </template>
+                        <!-- Show current step if no log entries yet -->
+                        <div x-show="(!selectedScan?.progress_log || selectedScan.progress_log.length === 0) && selectedScan?.current_step" 
+                             class="flex items-start space-x-3 p-2 bg-white dark:bg-slate-800 rounded-lg border-l-4 border-blue-500">
+                            <div class="flex-shrink-0 mt-1">
+                                <i class="fas fa-info-circle text-blue-500 text-xs"></i>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="filterScanMessage(selectedScan.current_step)"></div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">Waiting for scan to start...</div>
+                            </div>
+                            <div class="flex-shrink-0 text-xs font-semibold text-slate-600 dark:text-slate-400" x-text="(selectedScan?.progress_percentage || 0) + '%'"></div>
+                        </div>
+                        <!-- Show message if no progress at all -->
+                        <div x-show="(!selectedScan?.progress_log || selectedScan.progress_log.length === 0) && !selectedScan?.current_step" 
+                             class="text-center py-8 text-slate-500 dark:text-slate-400">
+                            <i class="fas fa-spinner fa-spin mb-2"></i>
+                            <p>Waiting for scan to initialize...</p>
+                            <p x-show="selectedScan?.status === 'running'" class="text-xs mt-2 text-yellow-600 dark:text-yellow-400">
+                                <i class="fas fa-exclamation-triangle mr-1"></i>
+                                If scan appears stuck, ensure Celery worker is running: <code class="bg-slate-200 dark:bg-slate-700 px-1 rounded">celery -A config worker -l info</code>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Findings -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">Findings</h3>
+                        <span class="text-sm text-slate-600 dark:text-slate-400" x-text="(selectedScan?.findings_count || 0) + ' total'"></span>
+                    </div>
+                    <div class="space-y-3 max-h-96 overflow-y-auto">
+                        <template x-for="finding in (selectedScan?.findings || [])" :key="finding.id">
+                            <div class="border border-gray-200 dark:border-slate-700 rounded-lg p-4">
+                                <div class="flex items-start justify-between mb-2">
+                                    <h4 class="font-semibold text-slate-900 dark:text-slate-100" x-text="finding.title"></h4>
+                                    <span class="px-2 py-1 rounded text-xs font-semibold"
+                                          :class="{
+                                              'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400': finding.severity === 'critical',
+                                              'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400': finding.severity === 'high',
+                                              'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400': finding.severity === 'medium',
+                                              'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400': finding.severity === 'low',
+                                              'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-400': finding.severity === 'info'
+                                          }"
+                                          x-text="finding.severity"></span>
+                                </div>
+                                <p class="text-sm text-slate-600 dark:text-slate-400 mb-2" x-text="finding.description"></p>
+                                <div class="flex items-center space-x-4 text-xs text-slate-500 dark:text-slate-500">
+                                    <span x-show="finding.cwe_reference">CWE: <span x-text="finding.cwe_reference"></span></span>
+                                </div>
+                            </div>
+                        </template>
+                        <div x-show="!selectedScan?.findings || selectedScan.findings.length === 0" class="text-center py-8 text-slate-500 dark:text-slate-400">
+                            <i class="fas fa-info-circle mb-2"></i>
+                            <p x-show="selectedScan?.status === 'running' || selectedScan?.status === 'queued'">No findings yet. Scan is in progress...</p>
+                            <p x-show="selectedScan?.status === 'completed' || selectedScan?.status === 'failed'">No findings were discovered during this scan.</p>
+                        </div>
+                    </div>
+                </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Initiate Scan Modal -->
+    <template x-if="showInitiateModal">
+        <div x-cloak
+             x-transition:enter="ease-out duration-300"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         @click.self="closeInitiateModal()">
+        <div x-transition:enter="ease-out duration-300"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="ease-in duration-200"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full border border-gray-200 dark:border-slate-700 overflow-hidden">
+            <!-- Modal Header -->
+            <div class="bg-gradient-to-r from-[#00C8FF] to-[#0066FF] p-6">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                            <i class="fas fa-shield-alt text-white text-xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold text-white">Initiate Security Scan</h2>
+                            <p class="text-sm text-white/80 mt-0.5">Configure and start a new security scan</p>
+                        </div>
+                    </div>
+                    <button @click="closeInitiateModal()" 
+                            class="w-10 h-10 rounded-lg bg-white/20 hover:bg-white/30 backdrop-blur-sm flex items-center justify-center text-white transition-all duration-200">
+                        <i class="fas fa-times text-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="initiateScan()" class="p-6 space-y-6 bg-gray-50 dark:bg-slate-900/50">
+                <!-- Vendor Selection -->
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 flex items-center">
+                        <i class="fas fa-building text-[#00C8FF] mr-2"></i>
+                        Vendor *
+                    </label>
+                    <select x-model="scanForm.vendor_id" required
+                           class="w-full px-4 py-3 border-2 border-gray-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-[#00C8FF] focus:border-[#00C8FF] dark:bg-slate-700 dark:text-slate-100 transition-all duration-200 shadow-sm hover:border-[#00C8FF]/50">
+                        <option value="">Select a vendor...</option>
+                        <template x-for="vendor in vendors" :key="vendor.id">
+                            <option :value="vendor.id" x-text="vendor.company_name + (vendor.company_website ? ' (' + vendor.company_website + ')' : '')"></option>
+                        </template>
+                    </select>
+                    <p class="mt-2 text-xs text-slate-500 dark:text-slate-400 flex items-center">
+                        <i class="fas fa-info-circle mr-1.5"></i>
+                        Select the vendor you want to scan
+                    </p>
+                </div>
+
+                <!-- Scan Type Selection -->
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 flex items-center">
+                        <i class="fas fa-cog text-[#00C8FF] mr-2"></i>
+                        Scan Type *
+                    </label>
+                    <div class="space-y-3">
+                        <!-- Quick Scan Option -->
+                        <label class="group relative flex items-start p-5 border-2 rounded-xl cursor-pointer transition-all duration-200"
+                               :class="scanForm.scan_type === 'quick' 
+                                   ? 'border-[#00C8FF] bg-gradient-to-br from-[#00C8FF]/10 to-[#0066FF]/10 shadow-lg shadow-[#00C8FF]/20' 
+                                   : 'border-gray-300 dark:border-slate-600 hover:border-[#00C8FF]/50 hover:bg-gray-50 dark:hover:bg-slate-700/50'">
+                            <input type="radio" 
+                                   x-model="scanForm.scan_type" 
+                                   value="quick" 
+                                   class="mt-1 w-5 h-5 text-[#00C8FF] focus:ring-[#00C8FF] focus:ring-2">
+                            <div class="ml-4 flex-1">
+                                <div class="flex items-center space-x-2 mb-1">
+                                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#00C8FF] to-[#0066FF] flex items-center justify-center shadow-md">
+                                        <i class="fas fa-bolt text-white text-sm"></i>
+                            </div>
+                                    <div class="font-semibold text-slate-900 dark:text-slate-100 text-lg">Quick Scan</div>
+                                </div>
+                                <div class="text-sm text-slate-600 dark:text-slate-400 font-medium">Security scan</div>
+                            </div>
+                            <div x-show="scanForm.scan_type === 'quick'" 
+                                 class="absolute top-3 right-3 w-6 h-6 rounded-full bg-[#00C8FF] flex items-center justify-center">
+                                <i class="fas fa-check text-white text-xs"></i>
+                            </div>
+                        </label>
+
+                        <!-- Standard Scan Option -->
+                        <label class="group relative flex items-start p-5 border-2 rounded-xl cursor-pointer transition-all duration-200"
+                               :class="scanForm.scan_type === 'standard' 
+                                   ? 'border-[#00C8FF] bg-gradient-to-br from-[#00C8FF]/10 to-[#0066FF]/10 shadow-lg shadow-[#00C8FF]/20' 
+                                   : 'border-gray-300 dark:border-slate-600 hover:border-[#00C8FF]/50 hover:bg-gray-50 dark:hover:bg-slate-700/50'">
+                            <input type="radio" 
+                                   x-model="scanForm.scan_type" 
+                                   value="standard" 
+                                   checked
+                                   class="mt-1 w-5 h-5 text-[#00C8FF] focus:ring-[#00C8FF] focus:ring-2">
+                            <div class="ml-4 flex-1">
+                                <div class="flex items-center space-x-2 mb-1">
+                                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#0066FF] to-[#00C8FF] flex items-center justify-center shadow-md">
+                                        <i class="fas fa-shield-alt text-white text-sm"></i>
+                                    </div>
+                                    <div class="flex items-center space-x-2">
+                                        <span class="font-semibold text-slate-900 dark:text-slate-100 text-lg">Standard Scan</span>
+                                        <span class="px-2 py-0.5 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] text-white text-xs font-bold rounded-full">Recommended</span>
+                                    </div>
+                                </div>
+                                <div class="text-sm text-slate-600 dark:text-slate-400 font-medium">Standard Security scan</div>
+                            </div>
+                            <div x-show="scanForm.scan_type === 'standard'" 
+                                 class="absolute top-3 right-3 w-6 h-6 rounded-full bg-[#00C8FF] flex items-center justify-center">
+                                <i class="fas fa-check text-white text-xs"></i>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Error Message -->
+                <div x-show="formError" 
+                     x-transition
+                     class="bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800 rounded-xl p-4 flex items-start space-x-3">
+                    <i class="fas fa-exclamation-circle text-red-500 mt-0.5"></i>
+                    <p class="text-sm text-red-800 dark:text-red-400 flex-1" x-text="formError"></p>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" 
+                            @click="closeInitiateModal()" 
+                            class="px-6 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-300 dark:border-slate-600 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-600 transition-all duration-200 shadow-sm">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving"
+                            class="px-8 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-xl hover:from-[#00B8E6] hover:to-[#0055E6] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-[#00C8FF]/30 hover:shadow-[#00C8FF]/50 flex items-center space-x-2">
+                        <i class="fas fa-play" x-show="!saving"></i>
+                        <i class="fas fa-spinner fa-spin" x-show="saving"></i>
+                        <span x-show="!saving">Initiate Scan</span>
+                        <span x-show="saving">Initiating...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </template>
+
+    <!-- Confirmation Modal -->
+    <template x-if="showConfirmModal">
+        <div x-cloak
+             x-transition:enter="ease-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="ease-in duration-200"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+             @click.self="cancelConfirm()">
+            <div x-transition:enter="ease-out duration-300"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100"
+                 x-transition:leave="ease-in duration-200"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95"
+                 class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full border border-gray-200 dark:border-slate-700 overflow-hidden">
+                <!-- Modal Header -->
+                <div class="bg-gradient-to-r from-[#00C8FF] to-[#0066FF] p-6">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
+                                <i class="fas fa-shield-alt text-white text-lg"></i>
+                            </div>
+                            <h2 class="text-2xl font-bold text-white">Confirm Scan Initiation</h2>
+                        </div>
+                        <button @click="cancelConfirm()" class="text-white/80 hover:text-white transition-colors">
+                            <i class="fas fa-times text-xl"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Modal Body -->
+                <div class="p-6 space-y-4">
+                    <div class="flex items-start space-x-4">
+                        <div class="flex-shrink-0 w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
+                            <i class="fas fa-question-circle text-blue-600 dark:text-blue-400 text-xl"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+                                Are you sure you want to initiate this scan?
+                            </h3>
+                            <div class="space-y-2 text-sm text-slate-600 dark:text-slate-400">
+                                <template x-if="scanForm.vendor_id">
+                                    <p>
+                                        <span class="font-medium">Vendor:</span> 
+                                        <span x-text="vendors.find(v => v.id == scanForm.vendor_id)?.company_name || 'N/A'"></span>
+                                    </p>
+                                </template>
+                                <p>
+                                    <span class="font-medium">Scan Type:</span> 
+                                    <span x-text="scanForm.scan_type === 'quick' ? 'Quick Scan' : 'Standard Scan'"></span>
+                                </p>
+                                <p class="text-slate-500 dark:text-slate-500 mt-3">
+                                    This will start a security scan that may take several minutes to complete.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modal Footer -->
+                <div class="px-6 py-4 bg-gray-50 dark:bg-slate-900/50 border-t border-gray-200 dark:border-slate-700 flex items-center justify-end space-x-3">
+                    <button @click="cancelConfirm()" 
+                            class="px-6 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border-2 border-gray-300 dark:border-slate-600 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-600 transition-all duration-200 shadow-sm">
+                        Cancel
+                    </button>
+                    <button @click="confirmAndInitiateScan()" 
+                            :disabled="saving"
+                            class="px-6 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-[#00C8FF] to-[#0066FF] rounded-xl hover:from-[#00B8E6] hover:to-[#0055E6] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-[#00C8FF]/30 hover:shadow-[#00C8FF]/50 flex items-center space-x-2">
+                        <i class="fas fa-check" x-show="!saving"></i>
+                        <i class="fas fa-spinner fa-spin" x-show="saving"></i>
+                        <span x-show="!saving">Confirm & Initiate</span>
+                        <span x-show="saving">Initiating...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Success Modal -->
+    <template x-if="showSuccessModal">
+        <div x-cloak
+             x-transition:enter="ease-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="ease-in duration-200"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+             @click.self="closeSuccessModal()">
+            <div x-transition:enter="ease-out duration-300"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100"
+                 x-transition:leave="ease-in duration-200"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95"
+                 class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full border border-gray-200 dark:border-slate-700 overflow-hidden">
+                <!-- Modal Header -->
+                <div class="bg-gradient-to-r from-emerald-500 to-teal-500 p-6">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
+                                <i class="fas fa-check-circle text-white text-lg"></i>
+                            </div>
+                            <h2 class="text-2xl font-bold text-white">Scan Initiated</h2>
+                        </div>
+                        <button @click="closeSuccessModal()" class="text-white/80 hover:text-white transition-colors">
+                            <i class="fas fa-times text-xl"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Modal Body -->
+                <div class="p-6 space-y-4">
+                    <div class="flex items-start space-x-4">
+                        <div class="flex-shrink-0 w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+                            <i class="fas fa-check-circle text-emerald-600 dark:text-emerald-400 text-2xl"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+                                Success!
+                            </h3>
+                            <p class="text-sm text-slate-600 dark:text-slate-400" x-text="successMessage">
+                                Scan initiated successfully! The scan is now running in the background.
+                            </p>
+                            <div class="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                                <div class="flex items-start space-x-2">
+                                    <i class="fas fa-info-circle text-blue-600 dark:text-blue-400 mt-0.5"></i>
+                                    <div class="text-xs text-blue-700 dark:text-blue-300">
+                                        <p class="font-medium mb-1">What happens next?</p>
+                                        <ul class="list-disc list-inside space-y-1 text-blue-600 dark:text-blue-400">
+                                            <li>The scan is running in the background</li>
+                                            <li>You can monitor progress in real-time</li>
+                                            <li>You'll be notified when the scan completes</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modal Footer -->
+                <div class="px-6 py-4 bg-gray-50 dark:bg-slate-900/50 border-t border-gray-200 dark:border-slate-700 flex items-center justify-end">
+                    <button @click="closeSuccessModal()" 
+                            class="px-6 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-emerald-500 to-teal-500 rounded-xl hover:from-emerald-600 hover:to-teal-600 transition-all duration-200 shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50 flex items-center space-x-2">
+                        <i class="fas fa-check mr-2"></i>
+                        Got it
+                    </button>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+
+<script>
+function scansPage() {
+    return {
+        loading: false,
+        scans: [],
+        stats: {
+            total_scans: 0,
+            completed_scans: 0,
+            running_scans: 0,
+            failed_scans: 0
+        },
+        showInitiateModal: false,
+        showConfirmModal: false,
+        showSuccessModal: false,
+        successMessage: '',
+        saving: false,
+        formError: '',
+        vendors: [],
+        filters: {
+            status: '',
+            scan_type: ''
+        },
+        scanForm: {
+            vendor_id: '',
+            scan_type: 'standard'
+        },
+        // Pagination state
+        currentPage: 1,
+        totalPages: 1,
+        totalCount: 0,
+        pageSize: 15,
+
+        async init() {
+            // Explicitly reset modal states to prevent flicker on refresh
+            this.showInitiateModal = false;
+            this.showScanDetails = false;
+            this.selectedScan = null;
+            this.scanPollInterval = null;
+            this.aggressivePollingUntil = 0;
+            this.lastPollTime = 0;
+            
+            // Load data immediately
+            await Promise.all([
+                this.loadScans(),
+                this.loadStats(),
+                this.loadVendors()
+            ]);
+            
+            // Start continuous polling for real-time updates
+            this.startScanPolling();
+            
+            // If there are active scans, enable aggressive polling
+            const hasActiveScans = this.scans.some(s => s.status === 'running' || s.status === 'queued');
+            if (hasActiveScans) {
+                this.forceAggressivePolling(60000); // 1 minute of aggressive polling
+            }
+        },
+        
+        scanPollInterval: null,
+        lastPollTime: 0,
+        aggressivePollingUntil: 0, // Timestamp until which to poll aggressively
+        
+        startScanPolling() {
+            // Clear existing interval if any
+            if (this.scanPollInterval) {
+                clearInterval(this.scanPollInterval);
+            }
+            
+            // Poll for real-time updates with appropriate intervals
+            this.scanPollInterval = setInterval(async () => {
+                const hasActiveScans = this.scans.some(s => s.status === 'running' || s.status === 'queued');
+                const now = Date.now();
+                
+                // Determine polling interval
+                let minInterval;
+                if (now < this.aggressivePollingUntil) {
+                    // Aggressive polling mode (right after scan initiation)
+                    minInterval = 5000; // Poll every 5 seconds for immediate updates
+                } else if (hasActiveScans) {
+                    // Active scans present (queued or running)
+                    minInterval = 6000; // Poll every 6 seconds
+                } else {
+                    // No active scans
+                    minInterval = 15000; // Poll every 15 seconds
+                }
+                
+                // Skip if we polled too recently
+                if (now - this.lastPollTime < minInterval - 200) {
+                    return;
+                }
+                
+                this.lastPollTime = now;
+                
+                // Track changes
+                const oldScans = this.scans.map(s => ({ id: s.id, status: s.status, progress: s.progress_percentage }));
+                
+                // Refresh data
+                await Promise.all([this.loadScans(), this.loadStats()]);
+                
+                // Check if any scan status changed
+                const newScans = this.scans.map(s => ({ id: s.id, status: s.status, progress: s.progress_percentage }));
+                const statusChanged = JSON.stringify(oldScans) !== JSON.stringify(newScans);
+                
+                if (statusChanged) {
+                    console.log('Scan status updated:', newScans.map(s => `${s.id}:${s.status}`).join(', '));
+                }
+                
+                // Refresh selected scan if viewing details and scan is active
+                if (this.showScanDetails && this.selectedScan) {
+                    const scanInList = this.scans.find(s => s.id === this.selectedScan.id);
+                    if (scanInList && (scanInList.status === 'running' || scanInList.status === 'queued')) {
+                        // Only refresh if status or progress changed
+                        if (scanInList.status !== this.selectedScan.status || 
+                            scanInList.progress_percentage !== this.selectedScan.progress_percentage) {
+                            this.viewScanDetails(this.selectedScan.id);
+                        }
+                    } else if (scanInList && this.selectedScan.status !== scanInList.status) {
+                        // Status changed (e.g., completed) - update the details
+                        this.viewScanDetails(this.selectedScan.id);
+                    }
+                }
+            }, 2000); // Check every 2 seconds (but actual polling respects minInterval above)
+        },
+        
+        forceAggressivePolling(duration = 30000) {
+            // Force aggressive polling for specified duration (default 30 seconds)
+            this.aggressivePollingUntil = Date.now() + duration;
+            this.lastPollTime = 0; // Reset to allow immediate poll
+            console.log(`Aggressive polling enabled for ${duration/1000} seconds`);
+        },
+        
+
+        async loadScans() {
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                let url = `/api/security/scans/?page=${this.currentPage}&page_size=${this.pageSize}`;
+                
+                if (this.filters.status) {
+                    url += `&status=${this.filters.status}`;
+                }
+                if (this.filters.scan_type) {
+                    url += `&scan_type=${this.filters.scan_type}`;
+                }
+
+                const response = await fetch(url, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    // Handle paginated response
+                    if (data.results !== undefined) {
+                        this.scans = data.results || [];
+                        this.totalCount = data.count || 0;
+                        this.totalPages = Math.ceil(this.totalCount / this.pageSize) || 1;
+                    } else {
+                        // Fallback for non-paginated response
+                        this.scans = Array.isArray(data) ? data : [];
+                        this.totalCount = this.scans.length;
+                        this.totalPages = 1;
+                    }
+                } else {
+                    this.scans = [];
+                    this.totalCount = 0;
+                    this.totalPages = 1;
+                }
+            } catch (error) {
+                console.error('Error loading scans:', error);
+                this.scans = [];
+                this.totalCount = 0;
+                this.totalPages = 1;
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        nextPage() {
+            if (this.currentPage < this.totalPages) {
+                this.currentPage++;
+                this.loadScans();
+            }
+        },
+
+        previousPage() {
+            if (this.currentPage > 1) {
+                this.currentPage--;
+                this.loadScans();
+            }
+        },
+
+
+        async loadStats() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/security/scans/statistics/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const apiStats = await response.json();
+                    if (apiStats.total_scans > 0) {
+                        this.stats = apiStats;
+                    }
+                }
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        },
+
+        async loadVendors() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/vendors/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.vendors = data.results || [];
+                }
+            } catch (error) {
+                console.error('Error loading vendors:', error);
+            }
+        },
+
+        initiateScan() {
+            // Show confirmation modal first
+            this.showConfirmModal = true;
+        },
+        
+        async confirmAndInitiateScan() {
+            this.showConfirmModal = false;
+            this.saving = true;
+            this.formError = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/security/scans/initiate/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(this.scanForm)
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('Scan created:', data);
+                    
+                    this.closeInitiateModal();
+                    
+                    // IMMEDIATELY add scan to list (optimistic update) before refresh
+                    if (data && data.id) {
+                        // Add to beginning of list for instant visibility
+                        this.scans.unshift({
+                            ...data,
+                            status: data.status || 'queued',
+                            progress_percentage: data.progress_percentage || 0,
+                            findings_count: data.findings_count || 0,
+                            risk_score: data.risk_score || 0,
+                            target_url: data.target_url || (data.vendor_name || 'N/A')
+                        });
+                        
+                        // Update stats optimistically
+                        this.stats.total_scans = (this.stats.total_scans || 0) + 1;
+                        if (data.status === 'queued' || data.status === 'running') {
+                            this.stats.running_scans = (this.stats.running_scans || 0) + 1;
+                        }
+                    }
+                    
+                    // Reset to first page to see new scan
+                    this.currentPage = 1;
+                    this.lastPollTime = 0; // Reset poll time to force immediate update
+                    
+                    // Refresh from server immediately (no delay) to get accurate data
+                    await Promise.all([
+                        this.loadScans(),
+                        this.loadStats()
+                    ]);
+                    
+                    // Show success modal briefly, then auto-close and open details
+                    this.successMessage = 'Scan initiated successfully! Opening scan details...';
+                    this.showSuccessModal = true;
+                    
+                    // Open the scan details to show progress immediately
+                    if (data.id) {
+                        setTimeout(async () => {
+                            this.showSuccessModal = false;
+                            // Ensure scan is in the list before opening details
+                            await this.loadScans();
+                            this.viewScanDetails(data.id);
+                        }, 800);
+                    }
+                    
+                    // Force aggressive polling for the next 60 seconds to catch status changes
+                    this.forceAggressivePolling(60000);
+                } else {
+                    const data = await response.json();
+                    this.formError = data.error || data.detail || 'Failed to initiate scan';
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while initiating the scan';
+                console.error('Error initiating scan:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+        
+        cancelConfirm() {
+            this.showConfirmModal = false;
+        },
+        
+        closeSuccessModal() {
+            this.showSuccessModal = false;
+            this.successMessage = '';
+            // Force refresh when closing success modal
+            this.lastPollTime = 0;
+            this.currentPage = 1; // Reset to first page
+            Promise.all([
+                this.loadScans(),
+                this.loadStats()
+            ]);
+        },
+
+        selectedScan: null,
+        showScanDetails: false,
+        progressPollInterval: null, // Keep for fallback
+
+        async viewScanDetails(id) {
+            try {
+                // Clear any existing polling
+                if (this.progressPollInterval) {
+                    clearInterval(this.progressPollInterval);
+                    this.progressPollInterval = null;
+                }
+
+                console.log('Loading scan details for ID:', id);
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    alert('Please log in to view scan details');
+                    return;
+                }
+
+                const response = await fetch(`/api/security/scans/${id}/`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                console.log('Response status:', response.status);
+
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('Scan data loaded:', data);
+                    this.selectedScan = data;
+                    this.showScanDetails = true;
+                    console.log('Modal should be visible now. showScanDetails:', this.showScanDetails);
+                    
+                    // Initialize compliance chart if scan is completed
+                    this.$nextTick(() => {
+                        this.scrollProgressLog();
+                        if (data.status === 'completed' && data.findings && data.findings.length > 0) {
+                            this.initComplianceChart();
+                        }
+                    });
+                    
+                    // Start polling for real-time updates if scan is running
+                    if (data.status === 'running' || data.status === 'queued') {
+                        this.startProgressPolling(id);
+                    }
+                } else {
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to load scan details' }));
+                    console.error('Error loading scan details:', errorData);
+                    alert(errorData.detail || errorData.error || `Failed to load scan details (Status: ${response.status})`);
+                }
+            } catch (error) {
+                console.error('Error loading scan details:', error);
+                alert('An error occurred while loading scan details: ' + error.message);
+            }
+        },
+
+        
+        startProgressPolling(scanId) {
+            // Fallback polling method (keep for compatibility)
+            if (this.progressPollInterval) {
+                clearInterval(this.progressPollInterval);
+            }
+            
+            this.progressPollInterval = setInterval(async () => {
+                try {
+                    const token = localStorage.getItem('access_token');
+                    const response = await fetch(`/api/security/scans/${scanId}/`, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        const oldStatus = this.selectedScan?.status;
+                        const oldLogLength = this.selectedScan?.progress_log?.length || 0;
+                        const oldProgress = this.selectedScan?.progress_percentage || 0;
+                        
+                        this.selectedScan = data;
+                        
+                        // Auto-scroll if new log entries were added
+                        if (data.progress_log && data.progress_log.length > oldLogLength) {
+                            this.$nextTick(() => {
+                                this.scrollProgressLog();
+                            });
+                        }
+                        
+                        // If status changed from running to completed/failed
+                        if (oldStatus === 'running' && (data.status === 'completed' || data.status === 'failed')) {
+                            console.log('Scan completed! Status:', data.status);
+                            // Refresh the main list too
+                            this.loadScans();
+                            this.loadStats();
+                        }
+                        
+                        // Stop polling if scan is no longer running
+                        if (data.status !== 'running' && data.status !== 'queued') {
+                            if (this.progressPollInterval) {
+                                clearInterval(this.progressPollInterval);
+                                this.progressPollInterval = null;
+                            }
+                            // Initialize compliance chart if scan completed
+                            if (data.status === 'completed' && data.findings && data.findings.length > 0) {
+                                this.$nextTick(() => {
+                                    this.initComplianceChart();
+                                });
+                            }
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error polling scan progress:', error);
+                }
+            }, 1500); // Poll every 1.5 seconds for faster updates
+        },
+
+        scrollProgressLog() {
+            const container = document.getElementById('progress-log-container');
+            if (container) {
+                container.scrollTop = container.scrollHeight;
+            }
+        },
+
+        filterScanMessage(message) {
+            if (!message) return '';
+            // Remove scanner names and scan type mentions
+            let filtered = message
+                .replace(/\bZAP\b/gi, '')
+                .replace(/\bNMAP\b/gi, '')
+                .replace(/\bnmap\b/gi, '')
+                .replace(/\bzap\b/gi, '')
+                .replace(/\bSSL\b/gi, '')
+                .replace(/\bssl\b/gi, '')
+                .replace(/\bHeaders?\b/gi, '')
+                .replace(/\bheaders?\b/gi, '')
+                .replace(/\bSubdomain\b/gi, '')
+                .replace(/\bsubdomain\b/gi, '')
+                .replace(/\bquick scan\b/gi, 'scan')
+                .replace(/\bstandard scan\b/gi, 'scan')
+                .replace(/\bdeep scan\b/gi, 'scan')
+                .replace(/\s+/g, ' ') // Replace multiple spaces with single space
+                .trim();
+            return filtered || message; // Return original if filtered is empty
+        },
+
+        viewScanResults(id) {
+            window.location.href = `/dashboard/scans/${id}/`;
+        },
+
+        async refreshScan(id) {
+            await this.loadScans();
+        },
+
+        async stopScan(id) {
+            if (!confirm('Are you sure you want to stop this scan? The scan will be marked as completed with current findings.')) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/security/scans/${id}/stop/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    await this.loadScans();
+                    await this.loadStats();
+                    // Refresh selected scan if viewing details
+                    if (this.showScanDetails && this.selectedScan && this.selectedScan.id === id) {
+                        await this.viewScanDetails(id);
+                    }
+                    alert('Scan stopped successfully!');
+                } else {
+                    const data = await response.json();
+                    alert(data.error || 'Failed to stop scan');
+                }
+            } catch (error) {
+                console.error('Error stopping scan:', error);
+                alert('An error occurred while stopping the scan');
+            }
+        },
+
+        async deleteScan(id) {
+            if (!confirm('Are you sure you want to delete this scan? This action cannot be undone.')) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/security/scans/${id}/`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    await this.loadScans();
+                    await this.loadStats();
+                    // Close details modal if viewing deleted scan
+                    if (this.showScanDetails && this.selectedScan && this.selectedScan.id === id) {
+                        this.closeScanDetails();
+                    }
+                    if (window.showToast) {
+                        window.showToast('success', 'Scan Deleted', 'Scan has been deleted successfully');
+                    } else {
+                        alert('Scan deleted successfully!');
+                    }
+                } else {
+                    const data = await response.json();
+                    const errorMsg = data.error || data.detail || 'Failed to delete scan';
+                    if (window.showToast) {
+                        window.showToast('error', 'Delete Failed', errorMsg);
+                    } else {
+                        alert(errorMsg);
+                    }
+                }
+            } catch (error) {
+                console.error('Error deleting scan:', error);
+                if (window.showToast) {
+                    window.showToast('error', 'Error', 'An error occurred while deleting the scan');
+                } else {
+                    alert('An error occurred while deleting the scan');
+                }
+            }
+        },
+
+        formatDate(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+        },
+
+        closeInitiateModal() {
+            this.showInitiateModal = false;
+            this.formError = '';
+            this.scanForm = {
+                vendor_id: '',
+                scan_type: 'standard'
+            };
+        },
+
+        // Cleanup polling when modal is closed
+        closeScanDetails() {
+            if (this.progressPollInterval) {
+                clearInterval(this.progressPollInterval);
+                this.progressPollInterval = null;
+            }
+            // Destroy compliance chart if it exists
+            if (this.complianceChart) {
+                this.complianceChart.destroy();
+                this.complianceChart = null;
+            }
+            this.showScanDetails = false;
+            this.selectedScan = null;
+        },
+
+        async downloadReport(scanId) {
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    alert('Please log in to download the report');
+                    return;
+                }
+
+                const response = await fetch(`/api/security/scans/${scanId}/download_report/`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                    }
+                });
+
+                if (response.ok) {
+                    // Get filename from Content-Disposition header or use default
+                    const contentDisposition = response.headers.get('Content-Disposition');
+                    let filename = `security_scan_report_${scanId}.pdf`;
+                    if (contentDisposition) {
+                        const filenameMatch = contentDisposition.match(/filename="(.+)"/);
+                        if (filenameMatch) {
+                            filename = filenameMatch[1];
+                        }
+                    }
+
+                    // Create blob and download
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+
+                    // Show success message
+                    if (window.showToast) {
+                        window.showToast('success', 'Report Downloaded', 'Security scan report has been downloaded successfully');
+                    }
+                } else {
+                    const errorData = await response.json().catch(() => ({ error: 'Failed to download report' }));
+                    const errorMsg = errorData.error || errorData.detail || 'Failed to download report';
+                    
+                    if (window.showToast) {
+                        window.showToast('error', 'Download Failed', errorMsg);
+                    } else {
+                        alert(errorMsg);
+                    }
+                }
+            } catch (error) {
+                console.error('Error downloading report:', error);
+                const errorMsg = 'An error occurred while downloading the report: ' + error.message;
+                
+                if (window.showToast) {
+                    window.showToast('error', 'Error', errorMsg);
+                } else {
+                    alert(errorMsg);
+                }
+            }
+        },
+
+        complianceChart: null,
+
+        getComplianceStatus() {
+            if (!this.selectedScan || !this.selectedScan.findings || this.selectedScan.findings.length === 0) {
+                return { compliant: 0, warning: 0, nonCompliant: 0, critical: 0 };
+            }
+
+            const findings = this.selectedScan.findings;
+            let compliant = 0;
+            let warning = 0;
+            let nonCompliant = 0;
+            let critical = 0;
+
+            findings.forEach(finding => {
+                switch(finding.severity) {
+                    case 'critical':
+                        critical++;
+                        break;
+                    case 'high':
+                        nonCompliant++;
+                        break;
+                    case 'medium':
+                        warning++;
+                        break;
+                    case 'low':
+                    case 'info':
+                        compliant++;
+                        break;
+                }
+            });
+
+            return { compliant, warning, nonCompliant, critical };
+        },
+
+        initComplianceChart() {
+            // Destroy existing chart if it exists
+            if (this.complianceChart) {
+                this.complianceChart.destroy();
+            }
+
+            const status = this.getComplianceStatus();
+            const ctx = document.getElementById('complianceStatusChart');
+            if (!ctx) return;
+
+            const isDarkMode = document.documentElement.classList.contains('dark');
+            const textColor = isDarkMode ? '#f1f5f9' : '#0f172a';
+            const legendColor = isDarkMode ? '#f1f5f9' : '#0f172a';
+
+            this.complianceChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Compliant', 'Warning', 'Non-Compliant', 'Critical'],
+                    datasets: [{
+                        data: [status.compliant, status.warning, status.nonCompliant, status.critical],
+                        backgroundColor: [
+                            'rgba(16, 185, 129, 0.9)',  // emerald-500
+                            'rgba(245, 158, 11, 0.9)',  // amber-500
+                            'rgba(249, 115, 22, 0.9)',  // orange-500
+                            'rgba(239, 68, 68, 0.9)'    // red-500
+                        ],
+                        borderColor: [
+                            'rgba(16, 185, 129, 1)',
+                            'rgba(245, 158, 11, 1)',
+                            'rgba(249, 115, 22, 1)',
+                            'rgba(239, 68, 68, 1)'
+                        ],
+                        borderWidth: 3,
+                        hoverBorderWidth: 5,
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    cutout: '70%',
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+                            titleColor: textColor,
+                            bodyColor: textColor,
+                            borderColor: isDarkMode ? 'rgba(148, 163, 184, 0.3)' : 'rgba(148, 163, 184, 0.3)',
+                            borderWidth: 1,
+                            padding: 12,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label || '';
+                                    const value = context.parsed || 0;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                                    return `${label}: ${value} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    },
+                    animation: {
+                        duration: 1500,
+                        easing: 'easeOutQuart'
+                    }
+                }
+            });
+        }
+    }
+	}
+	</script>
+	
+	{% block extra_scripts %}
+	{% endblock %}
+	
+	<style>
+	[x-cloak] { display: none !important; }
+	</style>
+	{% endblock %}
+

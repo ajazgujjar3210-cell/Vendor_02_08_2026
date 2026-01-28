@@ -1,0 +1,697 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}User Management - CXOC - Vendor Assessment{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="usersPage()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">User Management</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage users within your organization</p>
+        </div>
+        <button @click="showCreateModal = true" 
+                class="px-6 py-3 bg-gradient-to-r from-blue-900 to-purple-600 text-white font-semibold rounded-lg shadow-lg hover:from-blue-800 hover:to-purple-700 transition-all duration-200 flex items-center">
+            <i class="fas fa-user-plus mr-2"></i>
+            Create User
+        </button>
+    </div>
+
+    <!-- Filters and Search -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <!-- Search -->
+            <div class="md:col-span-2">
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Search</label>
+                <div class="relative">
+                    <input type="text" 
+                           x-model="filters.search"
+                           @input.debounce.300ms="loadUsers()"
+                           placeholder="Search by name, email, or username..."
+                           class="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <i class="fas fa-search absolute left-3 top-3 text-slate-400"></i>
+                </div>
+            </div>
+
+            <!-- Role Filter -->
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Role</label>
+                <select x-model="filters.role" 
+                        @change="loadUsers()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <option value="">All Roles</option>
+                    <option value="simple_user">Simple User</option>
+                    <option value="view_only">View Only</option>
+                    <option value="organization_admin">Organization Admin</option>
+                </select>
+            </div>
+
+            <!-- Status Filter -->
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Status</label>
+                <select x-model="filters.status" 
+                        @change="loadUsers()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                    <option value="pending">Pending Invitation</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Users Table -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+        <!-- Loading State -->
+        <div x-show="loading" class="p-12 text-center">
+            <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-900 border-t-transparent"></div>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-4">Loading users...</p>
+        </div>
+
+        <!-- Users List -->
+        <div x-show="!loading && users.length > 0" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                <thead class="bg-gray-50 dark:bg-slate-700">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">User</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Role</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Invitation</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Created</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Last Login</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Last Edited</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                    <template x-for="user in users" :key="user.id">
+                        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-900 to-purple-600 flex items-center justify-center mr-3">
+                                        <i class="fas fa-user text-white"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="user.full_name || user.username"></div>
+                                        <div class="text-sm text-slate-500 dark:text-slate-400" x-text="user.email"></div>
+                                        <div class="text-xs text-slate-400 dark:text-slate-500" x-text="'@' + user.username"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                                      :class="{
+                                          'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400': user.role === 'super_admin',
+                                          'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400': user.role === 'organization_admin',
+                                          'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400': user.role === 'simple_user',
+                                          'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300': user.role === 'view_only'
+                                      }"
+                                      x-text="user.role === 'simple_user' ? 'Simple User' : user.role === 'view_only' ? 'View Only' : user.role === 'organization_admin' ? 'Org Admin' : 'Super Admin'"></span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                                      :class="{
+                                          'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400': user.is_active,
+                                          'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400': !user.is_active
+                                      }"
+                                      x-text="user.is_active ? 'Active' : 'Inactive'"></span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <template x-if="user.invitation_status === 'pending'">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">
+                                        Pending
+                                    </span>
+                                </template>
+                                <template x-if="user.invitation_status === 'accepted'">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400">
+                                        Accepted
+                                    </span>
+                                </template>
+                                <template x-if="user.invitation_status === 'expired'">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400">
+                                        Expired
+                                    </span>
+                                </template>
+                                <template x-if="user.invitation_status === 'none'">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                                        N/A
+                                    </span>
+                                </template>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm text-slate-600 dark:text-slate-400" x-text="user.date_joined ? formatDate(user.date_joined) : 'N/A'"></div>
+                                <div class="text-xs text-slate-400 dark:text-slate-500" x-text="user.date_joined ? formatRelativeTime(user.date_joined) : ''"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <template x-if="user.last_login">
+                                    <div>
+                                        <div class="text-sm text-slate-600 dark:text-slate-400" x-text="formatDate(user.last_login)"></div>
+                                        <div class="text-xs text-slate-400 dark:text-slate-500" x-text="formatRelativeTime(user.last_login)"></div>
+                                    </div>
+                                </template>
+                                <template x-if="!user.last_login">
+                                    <div class="text-sm text-slate-500 dark:text-slate-400 italic">Never</div>
+                                </template>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm text-slate-600 dark:text-slate-400" x-text="user.updated_at ? formatDate(user.updated_at) : 'N/A'"></div>
+                                <div class="text-xs text-slate-400 dark:text-slate-500" x-show="user.updated_at" x-text="formatRelativeTime(user.updated_at)"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                <div class="flex items-center space-x-2">
+                                    <button @click="editUser(user)"
+                                            class="text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button x-show="user.invitation_status === 'pending' || user.invitation_status === 'expired'"
+                                            @click="resendInvitation(user.id)"
+                                            class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300"
+                                            title="Resend Invitation">
+                                        <i class="fas fa-paper-plane"></i>
+                                    </button>
+                                    <button @click="deleteUser(user)"
+                                            class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Empty State -->
+        <div x-show="!loading && users.length === 0" class="p-12 text-center">
+            <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+                <i class="fas fa-users text-slate-400 dark:text-slate-500 text-2xl"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No users found</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">Create a new user to get started</p>
+        </div>
+    </div>
+
+    <!-- Create User Modal -->
+    <div x-show="showCreateModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+         @click.self="closeCreateModal()">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-2xl w-full mx-4">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100">Create New User</h2>
+                    <button @click="closeCreateModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="createUser()" class="p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Email Address *</label>
+                    <input type="email" x-model="userForm.email" required
+                           placeholder="user@example.com"
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">An invitation email will be sent to this address</p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Role *</label>
+                    <div class="space-y-3">
+                        <label class="flex items-center p-4 border-2 border-blue-500 dark:border-blue-400 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700">
+                            <input type="radio" x-model="userForm.role" value="simple_user" checked class="w-4 h-4 text-blue-600">
+                            <div class="ml-3 flex-1">
+                                <div class="font-medium text-slate-900 dark:text-slate-100">Simple User</div>
+                                <div class="text-sm text-slate-500 dark:text-slate-400">Full access to vendors, scans, and templates</div>
+                            </div>
+                        </label>
+                        <label class="flex items-center p-4 border border-gray-300 dark:border-slate-600 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700">
+                            <input type="radio" x-model="userForm.role" value="view_only" class="w-4 h-4 text-blue-600">
+                            <div class="ml-3 flex-1">
+                                <div class="font-medium text-slate-900 dark:text-slate-100">View-Only User</div>
+                                <div class="text-sm text-slate-500 dark:text-slate-400">Read-only access to dashboard, vendors, and scans</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">First Name</label>
+                        <input type="text" x-model="userForm.first_name"
+                               placeholder="John"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Last Name</label>
+                        <input type="text" x-model="userForm.last_name"
+                               placeholder="Doe"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    </div>
+                </div>
+
+                <div x-show="formError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="formError"></p>
+                </div>
+
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="closeCreateModal()" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-900 to-purple-600 rounded-lg hover:from-blue-800 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span x-show="!saving">Create User</span>
+                        <span x-show="saving">Creating...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit User Modal -->
+    <div x-show="showEditModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+         @click.self="closeEditModal()">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-2xl w-full mx-4">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-100">Edit User</h2>
+                    <button @click="closeEditModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <form @submit.prevent="updateUser()" class="p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Email Address</label>
+                    <input type="email" x-model="editForm.email" readonly
+                           class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-gray-50 dark:bg-slate-700 text-slate-600 dark:text-slate-400 cursor-not-allowed">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Role *</label>
+                    <select x-model="editForm.role" required
+                            class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                        <option value="simple_user">Simple User</option>
+                        <option value="view_only">View-Only User</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">First Name</label>
+                        <input type="text" x-model="editForm.first_name"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Last Name</label>
+                        <input type="text" x-model="editForm.last_name"
+                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="flex items-center">
+                        <input type="checkbox" x-model="editForm.is_active" class="w-4 h-4 text-blue-600 rounded">
+                        <span class="ml-2 text-sm font-medium text-slate-700 dark:text-slate-300">Active</span>
+                    </label>
+                </div>
+
+                <div x-show="formError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="formError"></p>
+                </div>
+
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="closeEditModal()" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-900 to-purple-600 rounded-lg hover:from-blue-800 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span x-show="!saving">Update User</span>
+                        <span x-show="saving">Updating...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function usersPage() {
+    return {
+        loading: false,
+        users: [],
+        showCreateModal: false,
+        showEditModal: false,
+        saving: false,
+        formError: '',
+        selectedUser: null,
+        userRole: '',
+        filters: {
+            search: '',
+            role: '',
+            status: ''
+        },
+        userForm: {
+            email: '',
+            role: 'simple_user',
+            first_name: '',
+            last_name: ''
+        },
+        editForm: {
+            id: null,
+            email: '',
+            role: '',
+            first_name: '',
+            last_name: '',
+            is_active: true
+        },
+
+        async init() {
+            // Get user role from parent dashboard component or API
+            await this.loadUserRole();
+            await this.loadUsers();
+        },
+
+        async loadUserRole() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/auth/users/me/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                if (response.ok) {
+                    const user = await response.json();
+                    this.userRole = user.role || '';
+                }
+            } catch (error) {
+                console.error('Error loading user role:', error);
+            }
+        },
+
+        async loadUsers() {
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                let url = '/api/auth/users/';
+                
+                const params = new URLSearchParams();
+                if (this.filters.search) {
+                    params.append('search', this.filters.search);
+                }
+                if (this.filters.role) {
+                    params.append('role', this.filters.role);
+                }
+                if (this.filters.status) {
+                    params.append('status', this.filters.status);
+                }
+                
+                if (params.toString()) {
+                    url += '?' + params.toString();
+                }
+
+                const response = await fetch(url, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    this.users = data.results || data || [];
+                    // Debug: Log first user to check last_login field
+                    if (this.users.length > 0) {
+                        console.log('Sample user data:', this.users[0]);
+                        console.log('last_login value:', this.users[0].last_login);
+                    }
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                }
+            } catch (error) {
+                console.error('Error loading users:', error);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async createUser() {
+            this.saving = true;
+            this.formError = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                console.log('Creating user with data:', this.userForm);
+                
+                const response = await fetch('/api/auth/users/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(this.userForm)
+                });
+
+                console.log('Response status:', response.status);
+                
+                if (response.ok) {
+                    this.closeCreateModal();
+                    await this.loadUsers();
+                    alert('User created successfully! An invitation email has been sent.');
+                } else {
+                    let data;
+                    try {
+                        data = await response.json();
+                    } catch (e) {
+                        data = { error: `Server error: ${response.status} ${response.statusText}` };
+                    }
+                    
+                    console.error('Error response:', data);
+                    console.error('Response status:', response.status);
+                    
+                    // Show more detailed error message
+                    let errorMsg = 'Failed to create user';
+                    if (data.error) {
+                        errorMsg = data.error;
+                    } else if (data.detail) {
+                        errorMsg = data.detail;
+                    } else if (data.non_field_errors && data.non_field_errors.length > 0) {
+                        errorMsg = data.non_field_errors[0];
+                    } else if (typeof data === 'object') {
+                        // Handle field-specific errors
+                        const errorMessages = [];
+                        for (const [field, errors] of Object.entries(data)) {
+                            if (Array.isArray(errors)) {
+                                errorMessages.push(`${field}: ${errors.join(', ')}`);
+                            } else if (typeof errors === 'string') {
+                                errorMessages.push(`${field}: ${errors}`);
+                            } else if (typeof errors === 'object' && errors !== null) {
+                                // Handle nested errors
+                                for (const [subField, subErrors] of Object.entries(errors)) {
+                                    if (Array.isArray(subErrors)) {
+                                        errorMessages.push(`${field}.${subField}: ${subErrors.join(', ')}`);
+                                    } else if (typeof subErrors === 'string') {
+                                        errorMessages.push(`${field}.${subField}: ${subErrors}`);
+                                    }
+                                }
+                            }
+                        }
+                        if (errorMessages.length > 0) {
+                            errorMsg = errorMessages.join('; ');
+                        }
+                    }
+                    this.formError = errorMsg;
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while creating the user. Please check the console for details.';
+                console.error('Error creating user:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        editUser(user) {
+            this.selectedUser = user;
+            this.editForm = {
+                id: user.id,
+                email: user.email,
+                role: user.role,
+                first_name: user.first_name || '',
+                last_name: user.last_name || '',
+                is_active: user.is_active
+            };
+            this.showEditModal = true;
+            this.formError = '';
+        },
+
+        async updateUser() {
+            this.saving = true;
+            this.formError = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/auth/users/${this.editForm.id}/`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        role: this.editForm.role,
+                        first_name: this.editForm.first_name,
+                        last_name: this.editForm.last_name,
+                        is_active: this.editForm.is_active
+                    })
+                });
+
+                if (response.ok) {
+                    this.closeEditModal();
+                    await this.loadUsers();
+                    alert('User updated successfully!');
+                } else {
+                    const data = await response.json();
+                    this.formError = data.error || data.detail || 'Failed to update user';
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while updating the user';
+                console.error('Error updating user:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async deleteUser(user) {
+            if (!confirm(`Are you sure you want to delete user "${user.email}"? This action cannot be undone.`)) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/auth/users/${user.id}/`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok || response.status === 204) {
+                    await this.loadUsers();
+                    alert('User deleted successfully!');
+                } else {
+                    const data = await response.json();
+                    alert(data.error || 'Failed to delete user');
+                }
+            } catch (error) {
+                console.error('Error deleting user:', error);
+                alert('An error occurred while deleting the user');
+            }
+        },
+
+        async resendInvitation(userId) {
+            if (!confirm('Resend invitation email to this user?')) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/auth/users/${userId}/resend-invitation/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    await this.loadUsers();
+                    alert('Invitation email sent successfully!');
+                } else {
+                    const data = await response.json();
+                    alert(data.error || 'Failed to resend invitation');
+                }
+            } catch (error) {
+                console.error('Error resending invitation:', error);
+                alert('An error occurred while resending the invitation');
+            }
+        },
+
+        formatDate(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-US', { 
+                year: 'numeric', 
+                month: 'short', 
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        },
+        
+        formatRelativeTime(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffInSeconds = Math.floor((now - date) / 1000);
+            
+            if (diffInSeconds < 60) {
+                return 'Just now';
+            } else if (diffInSeconds < 3600) {
+                const minutes = Math.floor(diffInSeconds / 60);
+                return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+            } else if (diffInSeconds < 86400) {
+                const hours = Math.floor(diffInSeconds / 3600);
+                return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+            } else if (diffInSeconds < 604800) {
+                const days = Math.floor(diffInSeconds / 86400);
+                return `${days} day${days > 1 ? 's' : ''} ago`;
+            } else if (diffInSeconds < 2592000) {
+                const weeks = Math.floor(diffInSeconds / 604800);
+                return `${weeks} week${weeks > 1 ? 's' : ''} ago`;
+            } else if (diffInSeconds < 31536000) {
+                const months = Math.floor(diffInSeconds / 2592000);
+                return `${months} month${months > 1 ? 's' : ''} ago`;
+            } else {
+                const years = Math.floor(diffInSeconds / 31536000);
+                return `${years} year${years > 1 ? 's' : ''} ago`;
+            }
+        },
+
+        closeCreateModal() {
+            this.showCreateModal = false;
+            this.formError = '';
+            this.userForm = {
+                email: '',
+                role: 'simple_user',
+                first_name: '',
+                last_name: ''
+            };
+        },
+
+        closeEditModal() {
+            this.showEditModal = false;
+            this.selectedUser = null;
+            this.formError = '';
+            this.editForm = {
+                id: null,
+                email: '',
+                role: '',
+                first_name: '',
+                last_name: '',
+                is_active: true
+            };
+        }
+    }
+}
+</script>
+
+<style>
+[x-cloak] { display: none !important; }
+</style>
+{% endblock %}

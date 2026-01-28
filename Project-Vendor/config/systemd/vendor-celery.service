@@ -1,0 +1,39 @@
+# Systemd service file for Celery Worker
+# Copy to: /etc/systemd/system/vendor-celery.service
+# Then run: sudo systemctl daemon-reload && sudo systemctl enable vendor-celery
+
+[Unit]
+Description=Vendor Assessment Celery Worker
+Documentation=https://docs.celeryq.dev/
+Requires=network.target redis.service
+After=network.target redis.service
+
+[Service]
+Type=forking
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/Vendor-Assessment/Project-Vendor
+ExecStart=/home/ubuntu/Vendor-Assessment/Project-Vendor/venv/bin/celery -A config multi start worker \
+    --loglevel=info \
+    --logfile=/home/ubuntu/Vendor-Assessment/Project-Vendor/logs/celery-worker.log \
+    --pidfile=/home/ubuntu/Vendor-Assessment/Project-Vendor/logs/celery-worker.pid \
+    -Q default,scans,notifications,questionnaires \
+    --concurrency=5 \
+    --max-tasks-per-child=100
+ExecStop=/home/ubuntu/Vendor-Assessment/Project-Vendor/venv/bin/celery -A config multi stopwait worker \
+    --pidfile=/home/ubuntu/Vendor-Assessment/Project-Vendor/logs/celery-worker.pid
+ExecReload=/bin/kill -s HUP $MAINPID
+
+# Restart configuration for high availability
+Restart=always
+RestartSec=10
+StartLimitInterval=60
+StartLimitBurst=3
+
+# Environment
+Environment="DJANGO_SETTINGS_MODULE=config.settings"
+EnvironmentFile=/home/ubuntu/Vendor-Assessment/Project-Vendor/.env
+
+[Install]
+WantedBy=multi-user.target
+

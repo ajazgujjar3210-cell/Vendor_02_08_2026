@@ -1,0 +1,20 @@
+<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <!-- Upper part - darker blue curve forming the back of G -->
+  <path d="M 100 20 Q 40 20 20 60 Q 20 100 40 140 Q 60 160 100 160" 
+        fill="#1e40af" 
+        stroke="none"/>
+  
+  <!-- Lower part - lighter blue wave forming the front of G -->
+  <path d="M 100 160 Q 140 160 160 120 Q 160 100 140 80 Q 120 60 100 60 Q 80 60 60 80 L 60 100 L 100 100 L 140 100 Q 150 110 150 120 Q 150 130 140 140 Q 130 150 120 150 Q 110 150 100 140" 
+        fill="#3b82f6" 
+        stroke="none"/>
+  
+  <!-- Additional wave detail for depth -->
+  <path d="M 100 140 Q 110 135 115 130 Q 120 125 120 120 Q 120 115 115 110 Q 110 105 100 105" 
+        fill="#60a5fa" 
+        stroke="none" opacity="0.8"/>
+</svg>
+
+
+
+
