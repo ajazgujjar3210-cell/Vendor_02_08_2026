@@ -82,6 +82,12 @@ urlpatterns = [
     path('signup/', TemplateView.as_view(template_name='signup.html'), name='signup'),
     path('reset-password/', TemplateView.as_view(template_name='reset_password.html'), name='reset-password'),
     path('super-admin/', TemplateView.as_view(template_name='super_admin/dashboard.html'), name='super-admin-dashboard'),
+    path('super-admin/organizations/', TemplateView.as_view(template_name='super_admin/organizations.html'), name='super-admin-organizations'),
+    path('super-admin/users/', TemplateView.as_view(template_name='super_admin/users.html'), name='super-admin-users'),
+    path('super-admin/analytics/', TemplateView.as_view(template_name='super_admin/analytics.html'), name='super-admin-analytics'),
+    path('super-admin/question-banks/', TemplateView.as_view(template_name='super_admin/question_banks.html'), name='super-admin-question-banks'),
+    path('super-admin/audit-logs/', TemplateView.as_view(template_name='super_admin/audit_logs.html'), name='super-admin-audit-logs'),
+    path('super-admin/settings/', TemplateView.as_view(template_name='super_admin/settings.html'), name='super-admin-settings'),
     path('dashboard/', TemplateView.as_view(template_name='dashboard/home.html'), name='dashboard'),
     path('dashboard/vendors/', TemplateView.as_view(template_name='dashboard/vendors.html'), name='dashboard-vendors'),
     path('dashboard/questionnaires/', TemplateView.as_view(template_name='dashboard/questionnaires.html'), name='dashboard-questionnaires'),
@@ -92,6 +98,7 @@ urlpatterns = [
     path('dashboard/users/', TemplateView.as_view(template_name='dashboard/users.html'), name='dashboard-users'),
     path('dashboard/vendor-settings/', TemplateView.as_view(template_name='dashboard/vendor_settings.html'), name='dashboard-vendor-settings'),
     path('dashboard/settings/', TemplateView.as_view(template_name='dashboard/vendor_settings.html'), name='dashboard-settings'),
+    path('dashboard/audit-logs/', TemplateView.as_view(template_name='dashboard/audit_logs.html'), name='dashboard-audit-logs'),
     path('api/auth/', include('users.urls')),
     path('api/organizations/', include('organizations.urls')),
     path('api/vendors/', include('vendors.urls')),
@@ -102,6 +109,7 @@ urlpatterns = [
     path('api/dashboard/', include('core.urls')),
     path('api/notifications/', include('notifications.urls')),
     path('api/ai-chatbot/', include('ai_chatbot.urls')),
+    path('', include('audit_logs.urls')),
 ]
 
 # Serve media and static files in development

@@ -49,7 +49,7 @@ class ScanService:
                     except Vendor.DoesNotExist:
                         raise NotFoundError(f'Vendor with id {vendor_id} not found.')
                     
-                    if scan_type not in ['quick', 'standard', 'deep']:
+                    if scan_type not in ['quick', 'standard', 'deep', 'asset_discovery']:
                         raise ValidationError('Invalid scan type.')
                     
                     # Validate vendor has website/domain for scanning
@@ -113,6 +113,14 @@ class ScanService:
                     except Exception:
                         pass  # If we can't save, that's okay
                     raise RuntimeError(f'Failed to queue scan task: {str(e)}')
+                
+                # Invalidate dashboard cache for the organization
+                try:
+                    from core.cache_utils import invalidate_dashboard_cache
+                    if vendor.organization:
+                        invalidate_dashboard_cache(organization_id=vendor.organization.id)
+                except Exception:
+                    pass  # Don't break scan creation if cache invalidation fails
                 
                 return scan
                     
@@ -242,7 +250,9 @@ class ScanService:
                         logger.warning(f"Scan {scan_id} not found when updating progress")
                         return
                     
-                    scan.progress_percentage = min(100, max(0, percentage))
+                    # Progress never decreases; 100% is only set when scan is completed (complete_scan)
+                    new_pct = min(100, max(0, percentage))
+                    scan.progress_percentage = max(scan.progress_percentage, new_pct)
                     scan.current_step = step
                     
                     # Update progress log
@@ -277,6 +287,79 @@ class ScanService:
                     continue
                 logger.warning(f"Error updating progress for scan {scan_id}: {str(e)}")
                 return
+    
+    @staticmethod
+    def mark_task_completed(scan_id: int, task_name: str) -> bool:
+        """
+        Mark a scan task as completed (atomic). Used so we only complete the scan
+        when ALL expected tasks have finished and added their findings.
+        
+        Args:
+            scan_id: SecurityScan ID
+            task_name: Task identifier (e.g. 'nmap_scan', 'ssl_scan', 'headers_scan')
+            
+        Returns:
+            True if updated, False if scan not found or already completed
+        """
+        max_retries = 5
+        retry_delay = 0.1
+        for attempt in range(max_retries):
+            try:
+                with transaction.atomic():
+                    scan = SecurityScan.objects.select_for_update().get(id=scan_id)
+                    if scan.status != 'running' and scan.status != 'queued':
+                        return False
+                    if not scan.scan_metadata:
+                        scan.scan_metadata = {}
+                    completed = scan.scan_metadata.get('tasks_completed') or []
+                    if task_name not in completed:
+                        completed = list(completed) + [task_name]
+                        scan.scan_metadata['tasks_completed'] = completed
+                        scan.save(update_fields=['scan_metadata'])
+                    return True
+            except SecurityScan.DoesNotExist:
+                return False
+            except (OperationalError, DatabaseError) as e:
+                if 'database is locked' in str(e).lower() and attempt < max_retries - 1:
+                    time.sleep(retry_delay * (attempt + 1))
+                    continue
+                logger.warning(f"Failed to mark task completed for scan {scan_id}: {str(e)}")
+                return False
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    time.sleep(retry_delay * (attempt + 1))
+                    continue
+                logger.warning(f"Error marking task completed for scan {scan_id}: {str(e)}")
+                return False
+        return False
+    
+    @staticmethod
+    def try_complete_scan(scan_id: int) -> bool:
+        """
+        Complete the scan only if all expected tasks have finished.
+        Prevents scan from being marked completed before all tasks add their findings.
+        
+        Args:
+            scan_id: SecurityScan ID
+            
+        Returns:
+            True if scan was completed, False otherwise
+        """
+        try:
+            scan = SecurityScan.objects.get(id=scan_id)
+            if scan.status != 'running':
+                return False
+            expected = set(scan.scan_metadata.get('expected_tasks') or [])
+            completed = set(scan.scan_metadata.get('tasks_completed') or [])
+            if expected and completed >= expected:
+                ScanService.complete_scan(scan_id)
+                return True
+            return False
+        except SecurityScan.DoesNotExist:
+            return False
+        except Exception as e:
+            logger.warning(f"Error in try_complete_scan for scan {scan_id}: {str(e)}")
+            return False
     
     @staticmethod
     def complete_scan(scan_id: int) -> SecurityScan:

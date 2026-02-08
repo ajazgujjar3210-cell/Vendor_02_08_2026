@@ -1,0 +1,52 @@
+[
+  {
+    "id": "TC001",
+    "title": "test_user_login_authentication",
+    "description": "Verify that the user login endpoint authenticates users correctly and returns valid JWT access and refresh tokens."
+  },
+  {
+    "id": "TC002",
+    "title": "test_organization_creation_and_retrieval",
+    "description": "Test the creation of a new organization and retrieval of organization details to ensure multi-tenant management works with data isolation."
+  },
+  {
+    "id": "TC003",
+    "title": "test_vendor_creation_and_listing",
+    "description": "Validate the creation of a new vendor and retrieval of vendor list with filtering and search capabilities."
+  },
+  {
+    "id": "TC004",
+    "title": "test_question_template_management",
+    "description": "Verify the creation, retrieval, update, and deletion of question templates to ensure proper question template management."
+  },
+  {
+    "id": "TC005",
+    "title": "test_questionnaire_creation_and_response_submission",
+    "description": "Test the creation of questionnaires and the ability for vendors to submit responses through public endpoints."
+  },
+  {
+    "id": "TC006",
+    "title": "test_assessment_workflow",
+    "description": "Validate the creation, update, retrieval, and deletion of assessments including project creation to ensure end-to-end assessment workflow."
+  },
+  {
+    "id": "TC007",
+    "title": "test_security_scan_initiation_and_progress_tracking",
+    "description": "Verify the initiation of security scans (NMAP and OWASP ZAP), retrieval of scan details, and progress tracking."
+  },
+  {
+    "id": "TC008",
+    "title": "test_dashboard_statistics_and_notifications",
+    "description": "Test retrieval of dashboard statistics, charts, recent vendors, approvals/rejections, and user notifications including marking notifications as read."
+  },
+  {
+    "id": "TC009",
+    "title": "test_email_template_management_and_logs",
+    "description": "Validate the creation, retrieval, update, and deletion of email templates and retrieval of email logs for notification management."
+  },
+  {
+    "id": "TC010",
+    "title": "test_ai_chatbot_template_generation_and_status",
+    "description": "Verify AI-powered question template generation, checking generation status, and saving generated templates."
+  }
+]

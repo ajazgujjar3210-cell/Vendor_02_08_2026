@@ -32,6 +32,11 @@ class QuestionTemplate(models.Model):
         ('organization', 'Organization'),
     ]
     
+    STATUS_CHOICES = [
+        ('draft', 'Draft'),
+        ('published', 'Published'),
+    ]
+    
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
     category = models.CharField(max_length=50, choices=CATEGORY_CHOICES, blank=True, default='custom')
@@ -45,6 +50,12 @@ class QuestionTemplate(models.Model):
         related_name='question_templates'
     )
     is_active = models.BooleanField(default=True)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='published',
+        help_text='Draft templates are saved but not visible in main list'
+    )
     generation_status = models.CharField(
         max_length=20,
         choices=[
@@ -94,6 +105,7 @@ class Question(models.Model):
     category = models.CharField(max_length=50, blank=True)
     domain = models.CharField(max_length=255, blank=True, help_text='Domain for the question')
     control = models.CharField(max_length=255, blank=True, help_text='Control identifier for the question')
+    framework = models.CharField(max_length=50, blank=True, help_text='Framework for the question')
     order = models.IntegerField(default=0)
     is_required = models.BooleanField(default=True)
     help_text = models.TextField(blank=True)  # Keep for backward compatibility

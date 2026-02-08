@@ -1,0 +1,436 @@
+{% extends "super_admin/base.html" %}
+
+{% block title %}Organizations - Super Admin - CXOC - Vendor Assessment{% endblock %}
+
+{% block super_admin_content %}
+<div x-data="organizationsPage()" class="space-y-6">
+    <!-- Enterprise Page Header -->
+    <div class="flex items-center justify-between mb-8">
+        <div class="space-y-2">
+            <div class="flex items-center space-x-4">
+                <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-primary-600 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-primary-500/50 ring-2 ring-primary-400/30">
+                    <i class="fas fa-building text-white text-2xl" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <h1 class="text-4xl font-bold text-slate-900 dark:text-white">Organizations</h1>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-1 font-semibold">Manage all organizations in the platform</p>
+                </div>
+            </div>
+        </div>
+        <button @click="showCreateOrgModal = true" 
+                class="enterprise-button enterprise-button-primary hover:scale-105 active:scale-95 flex items-center space-x-2"
+                aria-label="Create new organization">
+            <i class="fas fa-plus" aria-hidden="true"></i>
+            <span>Create Organization</span>
+        </button>
+    </div>
+
+    <!-- Loading State -->
+    <div x-show="loading" class="text-center py-16">
+        <div class="inline-block spinner spinner-lg text-primary-600 dark:text-primary-400"></div>
+        <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mt-5">Loading organizations...</p>
+    </div>
+
+    <!-- Organizations List -->
+    <div x-show="!loading && organizations.length > 0" class="space-y-4">
+        <template x-for="org in organizations" :key="org.id">
+            <div class="glass-card rounded-2xl border border-gray-200/50 dark:border-slate-700/50 p-6 card-hover">
+                <div class="flex items-start justify-between">
+                    <div class="flex-1">
+                        <div class="flex items-center space-x-3 mb-2">
+                            <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" x-text="org.name"></h3>
+                            <span class="status-badge status-badge-sm"
+                                  :class="org.is_active ? 'status-completed' : 'status-rejected'"
+                                  x-text="org.is_active ? 'Active' : 'Inactive'"></span>
+                        </div>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-4" x-text="org.description || 'No description'"></p>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                            <div>
+                                <span class="text-slate-500 dark:text-slate-400">Created:</span>
+                                <p class="font-medium text-slate-900 dark:text-slate-100" x-text="formatDate(org.created_at)"></p>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 dark:text-slate-400">Users:</span>
+                                <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.user_count || 0"></p>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 dark:text-slate-400">Vendors:</span>
+                                <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.vendor_count || 0"></p>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 dark:text-slate-400">Status:</span>
+                                <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.is_active ? 'Active' : 'Inactive'"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ml-4 flex flex-col space-y-2">
+                        <button @click="editOrganization(org)" 
+                                class="enterprise-button enterprise-button-secondary text-sm hover:scale-105 active:scale-95 flex items-center space-x-2"
+                                aria-label="Edit organization">
+                            <i class="fas fa-edit" aria-hidden="true"></i>
+                            <span>Edit</span>
+                        </button>
+                        <button @click="toggleOrganizationStatus(org.id, !org.is_active)" 
+                                :class="org.is_active ? 'enterprise-button enterprise-button-error' : 'enterprise-button enterprise-button-success'"
+                                class="text-sm hover:scale-105 active:scale-95 flex items-center space-x-2"
+                                :aria-label="org.is_active ? 'Deactivate organization' : 'Activate organization'">
+                            <i :class="org.is_active ? 'fas fa-ban' : 'fas fa-check'" aria-hidden="true"></i>
+                            <span x-text="org.is_active ? 'Deactivate' : 'Activate'"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Empty State -->
+    <div x-show="!loading && organizations.length === 0" class="text-center py-12">
+        <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-building text-slate-400 dark:text-slate-500 text-2xl"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No organizations found</h3>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">Create your first organization to get started</p>
+        <button @click="showCreateOrgModal = true" 
+                class="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold rounded-lg shadow-lg hover:from-blue-700 hover:to-indigo-700 transition-all duration-200">
+            Create Organization
+        </button>
+    </div>
+
+    <!-- Create/Edit Organization Modal -->
+    <div x-show="showCreateOrgModal || showEditOrgModal" 
+         x-cloak
+         x-transition:enter="modal-backdrop-enter"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="modal-backdrop-exit"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         @click.self="closeOrgModal()"
+         role="dialog"
+         aria-modal="true"
+         :aria-labelledby="showCreateOrgModal ? 'create-org-title' : 'edit-org-title'">
+        <div x-transition:enter="modal-content-enter"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="modal-content-exit"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="glass-card rounded-2xl shadow-enterprise-lg max-w-2xl w-full border border-gray-200/50 dark:border-slate-700/50 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200/50 dark:border-slate-700/50 flex items-center justify-between bg-gradient-to-r from-primary-50/50 to-blue-50/50 dark:from-slate-800/50 dark:to-slate-800/50">
+                <h2 :id="showCreateOrgModal ? 'create-org-title' : 'edit-org-title'" class="text-2xl font-bold text-slate-900 dark:text-white">
+                    <span x-show="showCreateOrgModal">Create Organization</span>
+                    <span x-show="showEditOrgModal">Edit Organization</span>
+                </h2>
+                <button @click="closeOrgModal()" 
+                        class="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/50 dark:hover:bg-slate-700/50 transition-colors"
+                        aria-label="Close modal">
+                    <i class="fas fa-times text-xl" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <form @submit.prevent="saveOrganization()" class="p-6 space-y-6">
+                <div>
+                    <label for="org-name" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">Organization Name <span class="text-error-500" aria-label="required">*</span></label>
+                    <input type="text" 
+                           id="org-name"
+                           x-model="orgForm.name" 
+                           required
+                           class="enterprise-input"
+                           aria-label="Organization name">
+                </div>
+
+                <div>
+                    <label for="org-description" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">Description</label>
+                    <textarea id="org-description"
+                              x-model="orgForm.description" 
+                              rows="3"
+                              class="enterprise-input"
+                              aria-label="Organization description"></textarea>
+                </div>
+
+                <div>
+                    <label for="org-poc-email" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
+                        Point of Contact (POC) Email <span class="text-error-500" aria-label="required">*</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400 ml-1 font-normal">(Invitation will be sent to this email)</span>
+                    </label>
+                    <input type="email" 
+                           id="org-poc-email"
+                           x-model="orgForm.invitation_email" 
+                           required
+                           placeholder="poc@example.com"
+                           class="enterprise-input"
+                           aria-label="Point of contact email">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                        An invitation link will be sent to this email address for account setup.
+                    </p>
+                </div>
+
+                <div>
+                    <label for="org-invitation-expiration" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
+                        Invitation Expiration (Hours) <span class="text-error-500" aria-label="required">*</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400 ml-1 font-normal">(Default: 8 hours)</span>
+                    </label>
+                    <input type="number" 
+                           id="org-invitation-expiration"
+                           x-model="orgForm.invitation_expiration_hours" 
+                           min="1" max="8760" value="8" required
+                           placeholder="8"
+                           class="enterprise-input"
+                           aria-label="Invitation expiration hours">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                        Number of hours until the invitation link expires (1-8760 hours, max 1 year).
+                    </p>
+                </div>
+
+                <div class="flex items-center">
+                    <input type="checkbox" 
+                           id="org-is-active"
+                           x-model="orgForm.is_active" 
+                           class="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                           aria-label="Organization active status">
+                    <label for="org-is-active" class="ml-2 text-sm font-semibold text-slate-700 dark:text-slate-300">Active</label>
+                </div>
+
+                <div x-show="formError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="formError"></p>
+                </div>
+
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="closeOrgModal()" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="saving"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span x-show="!saving">Save Organization</span>
+                        <span x-show="saving">Saving...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function organizationsPage() {
+    return {
+        loading: false,
+        organizations: [],
+        showCreateOrgModal: false,
+        showEditOrgModal: false,
+        selectedOrg: null,
+        saving: false,
+        formError: '',
+        refreshInterval: null,
+        orgForm: {
+            name: '',
+            description: '',
+            invitation_email: '',
+            invitation_expiration_hours: 8,
+            is_active: true
+        },
+
+        async init() {
+            await this.loadOrganizations();
+            // Set up auto-refresh every 30 seconds to update user and vendor counts
+            this.refreshInterval = setInterval(() => {
+                this.loadOrganizations(true); // Pass true to indicate silent refresh
+            }, 30000); // 30 seconds
+            
+            // Clean up interval when page is unloaded
+            window.addEventListener('beforeunload', () => {
+                if (this.refreshInterval) {
+                    clearInterval(this.refreshInterval);
+                }
+            });
+        },
+
+        async loadOrganizations(silent = false) {
+            // Only show loading spinner on initial load, not on auto-refresh
+            if (!silent) {
+                this.loading = true;
+            }
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/organizations/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const newOrganizations = data.results || data || [];
+                    
+                    // Update organizations while preserving any local state (like modal states)
+                    // Map by ID to update existing organizations with new counts
+                    if (silent && this.organizations.length > 0) {
+                        // Update counts for existing organizations
+                        const orgMap = new Map(newOrganizations.map(org => [org.id, org]));
+                        this.organizations = this.organizations.map(existingOrg => {
+                            const updatedOrg = orgMap.get(existingOrg.id);
+                            if (updatedOrg) {
+                                // Only update counts and other fields that might change, preserve local state
+                                return {
+                                    ...existingOrg,
+                                    user_count: updatedOrg.user_count || 0,
+                                    vendor_count: updatedOrg.vendor_count || 0,
+                                    is_active: updatedOrg.is_active,
+                                    updated_at: updatedOrg.updated_at
+                                };
+                            }
+                            return existingOrg;
+                        });
+                    } else {
+                        // Full reload on initial load or manual refresh
+                        this.organizations = newOrganizations;
+                    }
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                }
+            } catch (error) {
+                console.error('Error loading organizations:', error);
+            } finally {
+                if (!silent) {
+                    this.loading = false;
+                }
+            }
+        },
+
+        async saveOrganization() {
+            this.saving = true;
+            this.formError = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const url = this.showEditOrgModal 
+                    ? `/api/organizations/${this.selectedOrg.id}/`
+                    : '/api/organizations/';
+                
+                const method = this.showEditOrgModal ? 'PUT' : 'POST';
+                
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(this.orgForm)
+                });
+
+                if (response.ok) {
+                    this.closeOrgModal();
+                    await this.loadOrganizations();
+                    
+                    if (window.showToast) {
+                        if (this.showCreateOrgModal) {
+                            window.showToast('success', 'Organization Created', 'Organization created successfully! Invitation email has been sent to the POC.');
+                        } else {
+                            window.showToast('success', 'Organization Updated', 'Organization updated successfully!');
+                        }
+                    }
+                } else {
+                    const data = await response.json();
+                    let errorMessage = '';
+                    
+                    if (data.error) {
+                        errorMessage = data.error;
+                    } else if (data.detail) {
+                        errorMessage = data.detail;
+                    } else if (typeof data === 'object') {
+                        const errors = [];
+                        for (const [field, messages] of Object.entries(data)) {
+                            if (Array.isArray(messages)) {
+                                errors.push(...messages);
+                            } else if (typeof messages === 'string') {
+                                errors.push(messages);
+                            }
+                        }
+                        errorMessage = errors.length > 0 ? errors.join(' ') : 'Failed to save organization';
+                    } else {
+                        errorMessage = 'Failed to save organization';
+                    }
+                    
+                    this.formError = errorMessage;
+                }
+            } catch (error) {
+                this.formError = 'An error occurred while saving the organization';
+                console.error('Error saving organization:', error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        editOrganization(org) {
+            this.selectedOrg = org;
+            this.orgForm = {
+                name: org.name || '',
+                description: org.description || '',
+                invitation_email: org.invitation_email || '',
+                invitation_expiration_hours: org.invitation_expiration_hours || 8,
+                is_active: org.is_active !== undefined ? org.is_active : true
+            };
+            this.showEditOrgModal = true;
+        },
+
+        async toggleOrganizationStatus(id, isActive) {
+            if (!confirm(`Are you sure you want to ${isActive ? 'activate' : 'deactivate'} this organization?`)) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/organizations/${id}/`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ is_active: isActive })
+                });
+
+                if (response.ok) {
+                    await this.loadOrganizations();
+                    if (window.showToast) {
+                        window.showToast('success', 'Status Updated', `Organization ${isActive ? 'activated' : 'deactivated'} successfully`);
+                    }
+                } else {
+                    const data = await response.json();
+                    if (window.showToast) {
+                        window.showToast('error', 'Error', data.error || 'Failed to update organization status');
+                    }
+                }
+            } catch (error) {
+                console.error('Error updating organization:', error);
+                if (window.showToast) {
+                    window.showToast('error', 'Error', 'An error occurred while updating the organization');
+                }
+            }
+        },
+
+        closeOrgModal() {
+            this.showCreateOrgModal = false;
+            this.showEditOrgModal = false;
+            this.formError = '';
+            this.selectedOrg = null;
+            this.orgForm = {
+                name: '',
+                description: '',
+                invitation_email: '',
+                invitation_expiration_hours: 8,
+                is_active: true
+            };
+        },
+
+        formatDate(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleDateString();
+        }
+    }
+}
+</script>
+{% endblock %}
+

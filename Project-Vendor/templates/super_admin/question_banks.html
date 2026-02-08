@@ -1,0 +1,422 @@
+{% extends "super_admin/base.html" %}
+
+{% block title %}Question Banks - Super Admin - CXOC - Vendor Assessment{% endblock %}
+
+{% block super_admin_content %}
+<div x-data="questionBanksPage()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex items-center justify-between mb-6">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">Question Banks</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage and import/export questions for each organization</p>
+        </div>
+        <button @click="openGlobalImportModal()"
+                class="inline-flex items-center px-4 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 dark:bg-indigo-900/20 dark:text-indigo-300 rounded-lg border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors">
+            <i class="fas fa-cloud-upload-alt mr-2"></i>
+            Import to All Orgs
+        </button>
+    </div>
+
+    <!-- Loading State -->
+    <div x-show="loadingQuestionBanks" class="text-center py-12">
+        <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent"></div>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-4">Loading question banks...</p>
+    </div>
+
+    <!-- Question Banks List -->
+    <div x-show="!loadingQuestionBanks && questionBanks.length > 0" class="space-y-4">
+        <template x-for="org in questionBanks" :key="org.id">
+            <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all">
+                <div class="flex items-start justify-between">
+                    <div class="flex-1">
+                        <div class="flex items-center space-x-3 mb-2">
+                            <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" x-text="org.name"></h3>
+                            <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                                  :class="org.is_active ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'"
+                                  x-text="org.is_active ? 'Active' : 'Inactive'"></span>
+                        </div>
+                        <div class="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                            <div>
+                                <span class="text-slate-500 dark:text-slate-400">Total Questions:</span>
+                                <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.question_count || 0"></p>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 dark:text-slate-400">Organization ID:</span>
+                                <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.id"></p>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 dark:text-slate-400">Status:</span>
+                                <p class="font-medium text-slate-900 dark:text-slate-100" x-text="org.is_active ? 'Active' : 'Inactive'"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ml-4 flex flex-col space-y-2">
+                        <button @click="exportOrgQuestions(org.id, org.name)" 
+                                class="px-4 py-2 text-sm font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/30 flex items-center">
+                            <i class="fas fa-download mr-2"></i>Export
+                        </button>
+                        <button @click="showImportModalForOrg(org.id, org.name)" 
+                                class="px-4 py-2 text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/30 flex items-center">
+                            <i class="fas fa-upload mr-2"></i>Import
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Empty State -->
+    <div x-show="!loadingQuestionBanks && questionBanks.length === 0" class="text-center py-12">
+        <i class="fas fa-inbox text-4xl text-slate-400 mb-4"></i>
+        <p class="text-slate-600 dark:text-slate-400">No organizations found</p>
+    </div>
+
+    <!-- Import Modals (same structure as dashboard) -->
+    <!-- Global Import Modal -->
+    <div x-show="showGlobalImportModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 z-[60] flex items-center justify-center p-4"
+         @click.self="showGlobalImportModal = false">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-md w-full">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100">Import for All Organizations</h2>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Upload once to copy questions into every organization</p>
+                </div>
+                <button @click="showGlobalImportModal = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form @submit.prevent="importAllOrgQuestions()" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                        <i class="fas fa-file-excel mr-2 text-green-500"></i>Excel File
+                    </label>
+                    <input type="file" 
+                           @change="globalImportFile = $event.target.files[0]"
+                           accept=".xlsx,.xls"
+                           required
+                           class="w-full px-4 py-2 border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-slate-700 dark:text-slate-100">
+                </div>
+                <div class="flex items-center">
+                    <input type="checkbox" 
+                           x-model="globalForceCreateNew"
+                           id="globalForceCreate"
+                           class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                    <label for="globalForceCreate" class="ml-2 text-sm text-slate-700 dark:text-slate-300">
+                        Force create new questions
+                    </label>
+                </div>
+                <div x-show="globalImportError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="globalImportError"></p>
+                </div>
+                <div x-show="globalImportSuccess" class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-3">
+                    <p class="text-sm text-green-800 dark:text-green-400" x-text="globalImportSuccess"></p>
+                </div>
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="showGlobalImportModal = false" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="globalImporting"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-indigo-500 to-purple-600 rounded-lg hover:from-indigo-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center">
+                        <i class="fas fa-upload mr-2" x-show="!globalImporting"></i>
+                        <i class="fas fa-spinner fa-spin mr-2" x-show="globalImporting"></i>
+                        <span x-show="!globalImporting">Import to All</span>
+                        <span x-show="globalImporting">Importing...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Organization Import Modal -->
+    <div x-show="showOrgImportModal" 
+         x-cloak
+         class="fixed inset-0 bg-black bg-opacity-50 z-[60] flex items-center justify-center p-4"
+         @click.self="showOrgImportModal = false">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-md w-full">
+            <div class="p-6 border-b border-gray-200 dark:border-slate-700">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100">Import Questions</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1" x-text="'For: ' + (selectedOrgName || '')"></p>
+                    </div>
+                    <button @click="showOrgImportModal = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <form @submit.prevent="importOrgQuestions()" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                        <i class="fas fa-file-excel mr-2 text-green-500"></i>Excel File
+                    </label>
+                    <input type="file" 
+                           @change="orgImportFile = $event.target.files[0]"
+                           accept=".xlsx,.xls"
+                           required
+                           class="w-full px-4 py-2 border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-slate-700 dark:text-slate-100">
+                </div>
+                <div class="flex items-center">
+                    <input type="checkbox" 
+                           x-model="forceCreateNew"
+                           id="forceCreate"
+                           class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                    <label for="forceCreate" class="ml-2 text-sm text-slate-700 dark:text-slate-300">
+                        Force create new questions
+                    </label>
+                </div>
+                <div x-show="orgImportError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
+                    <p class="text-sm text-red-800 dark:text-red-400" x-text="orgImportError"></p>
+                </div>
+                <div x-show="orgImportSuccess" class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-3">
+                    <p class="text-sm text-green-800 dark:text-green-400" x-text="orgImportSuccess"></p>
+                </div>
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                    <button type="button" @click="showOrgImportModal = false" 
+                            class="px-6 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            :disabled="orgImporting"
+                            class="px-6 py-2 text-sm font-medium text-white bg-gradient-to-r from-indigo-500 to-purple-600 rounded-lg hover:from-indigo-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center">
+                        <i class="fas fa-upload mr-2" x-show="!orgImporting"></i>
+                        <i class="fas fa-spinner fa-spin mr-2" x-show="orgImporting"></i>
+                        <span x-show="!orgImporting">Import Questions</span>
+                        <span x-show="orgImporting">Importing...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function questionBanksPage() {
+    return {
+        questionBanks: [],
+        loadingQuestionBanks: false,
+        showGlobalImportModal: false,
+        showOrgImportModal: false,
+        selectedOrgId: null,
+        selectedOrgName: '',
+        orgImportFile: null,
+        orgImporting: false,
+        orgImportError: '',
+        orgImportSuccess: '',
+        forceCreateNew: false,
+        globalImportFile: null,
+        globalImporting: false,
+        globalImportError: '',
+        globalImportSuccess: '',
+        globalForceCreateNew: false,
+
+        async init() {
+            await this.loadQuestionBanks();
+        },
+
+        async loadQuestionBanks() {
+            this.loadingQuestionBanks = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/organizations/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const orgs = data.results || data || [];
+                    
+                    this.questionBanks = await Promise.all(orgs.map(async (org) => {
+                        try {
+                            const qResponse = await fetch(`/api/question-templates/setup-questions/?organization_id=${org.id}`, {
+                                headers: {
+                                    'Authorization': `Bearer ${token}`
+                                }
+                            });
+                            if (qResponse.ok) {
+                                const qData = await qResponse.json();
+                                org.question_count = qData.count || (qData.results ? qData.results.length : 0);
+                            } else {
+                                org.question_count = 0;
+                            }
+                        } catch (e) {
+                            org.question_count = 0;
+                        }
+                        return org;
+                    }));
+                }
+            } catch (error) {
+                console.error('Error loading question banks:', error);
+            } finally {
+                this.loadingQuestionBanks = false;
+            }
+        },
+
+        async exportOrgQuestions(orgId, orgName) {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/question-templates/setup-questions/export/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ organization_id: orgId })
+                });
+
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${orgName}_questions_${new Date().toISOString().split('T')[0]}.xlsx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                    
+                    if (window.showToast) {
+                        window.showToast('success', 'Export Successful', 'Questions exported successfully');
+                    }
+                } else {
+                    const data = await response.json();
+                    if (window.showToast) {
+                        window.showToast('error', 'Export Failed', data.error || 'Failed to export questions');
+                    }
+                }
+            } catch (error) {
+                console.error('Error exporting questions:', error);
+                if (window.showToast) {
+                    window.showToast('error', 'Error', 'An error occurred while exporting questions');
+                }
+            }
+        },
+
+        openGlobalImportModal() {
+            this.showGlobalImportModal = true;
+            this.globalImportFile = null;
+            this.globalImportError = '';
+            this.globalImportSuccess = '';
+            this.globalForceCreateNew = false;
+        },
+
+        showImportModalForOrg(orgId, orgName) {
+            this.selectedOrgId = orgId;
+            this.selectedOrgName = orgName;
+            this.showOrgImportModal = true;
+            this.orgImportFile = null;
+            this.orgImportError = '';
+            this.orgImportSuccess = '';
+            this.forceCreateNew = false;
+        },
+
+        async importOrgQuestions() {
+            if (!this.orgImportFile) {
+                this.orgImportError = 'Please select a file';
+                return;
+            }
+
+            this.orgImporting = true;
+            this.orgImportError = '';
+            this.orgImportSuccess = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const formData = new FormData();
+                formData.append('file', this.orgImportFile);
+                formData.append('organization_id', this.selectedOrgId);
+                formData.append('force_create', this.forceCreateNew);
+
+                const response = await fetch('/api/question-templates/setup-questions/import_questions/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    this.orgImportSuccess = data.message;
+                    if (data.errors && data.errors.length > 0) {
+                        this.orgImportError = 'Some rows had errors: ' + data.errors.join(', ');
+                    }
+                    await this.loadQuestionBanks();
+                    setTimeout(() => {
+                        this.showOrgImportModal = false;
+                        this.orgImportFile = null;
+                        this.orgImportError = '';
+                        this.orgImportSuccess = '';
+                    }, 2000);
+                } else {
+                    this.orgImportError = data.error || 'Failed to import questions';
+                }
+            } catch (error) {
+                this.orgImportError = 'An error occurred while importing questions';
+                console.error('Error importing questions:', error);
+            } finally {
+                this.orgImporting = false;
+            }
+        },
+
+        async importAllOrgQuestions() {
+            if (!this.globalImportFile) {
+                this.globalImportError = 'Please select a file';
+                return;
+            }
+
+            this.globalImporting = true;
+            this.globalImportError = '';
+            this.globalImportSuccess = '';
+
+            try {
+                const token = localStorage.getItem('access_token');
+                const formData = new FormData();
+                formData.append('file', this.globalImportFile);
+                formData.append('force_create', this.globalForceCreateNew);
+
+                const response = await fetch('/api/question-templates/setup-questions/import_all/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    this.globalImportSuccess = data.message || 'Import completed for all organizations.';
+                    if (data.errors && data.errors.length > 0) {
+                        this.globalImportError = Array.isArray(data.errors)
+                            ? data.errors.join(' | ')
+                            : data.errors;
+                    }
+                    await this.loadQuestionBanks();
+                    setTimeout(() => {
+                        this.showGlobalImportModal = false;
+                        this.globalImportFile = null;
+                        this.globalImportError = '';
+                        this.globalImportSuccess = '';
+                    }, 2000);
+                } else {
+                    this.globalImportError = data.error || 'Failed to import questions for all organizations';
+                }
+            } catch (error) {
+                this.globalImportError = 'An error occurred while importing questions for all organizations';
+                console.error('Error importing questions for all orgs:', error);
+            } finally {
+                this.globalImporting = false;
+            }
+        }
+    }
+}
+</script>
+{% endblock %}
+

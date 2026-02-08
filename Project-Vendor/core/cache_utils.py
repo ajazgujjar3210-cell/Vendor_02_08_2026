@@ -103,3 +103,38 @@ def get_or_set_cache(key, callable_func, timeout=300):
         cache.set(key, value, timeout)
     return value
 
+
+def invalidate_dashboard_cache(user_id=None, organization_id=None):
+    """
+    Invalidate dashboard cache for specific user and/or organization.
+    
+    Args:
+        user_id: User ID to invalidate cache for (if None, invalidates for all users in org)
+        organization_id: Organization ID to invalidate cache for
+    
+    Usage:
+        invalidate_dashboard_cache(user_id=request.user.id, organization_id=request.user.organization_id)
+        invalidate_dashboard_cache(organization_id=org.id)  # Invalidates for all users in org
+    """
+    from users.models import User
+    
+    if organization_id:
+        # Invalidate for all users in the organization
+        users = User.objects.filter(organization_id=organization_id)
+        for user in users:
+            cache_key_stats = f"dashboard_stats:{user.id}:{organization_id}"
+            cache_key_charts = f"dashboard_charts:{user.id}:{organization_id}"
+            cache.delete(cache_key_stats)
+            cache.delete(cache_key_charts)
+    elif user_id:
+        # Invalidate for specific user
+        try:
+            user = User.objects.get(id=user_id)
+            org_id = user.organization_id if user.organization else 'none'
+            cache_key_stats = f"dashboard_stats:{user_id}:{org_id}"
+            cache_key_charts = f"dashboard_charts:{user_id}:{org_id}"
+            cache.delete(cache_key_stats)
+            cache.delete(cache_key_charts)
+        except User.DoesNotExist:
+            pass
+

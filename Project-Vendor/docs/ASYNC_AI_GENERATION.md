@@ -65,7 +65,7 @@ Template auto-saved
     "template": {...},  // if success
     "error": "...",     // if error
     "template_name": "...",
-    "questions_count": 7
+    "questions_count": 5
 }
 ```
 

@@ -85,13 +85,14 @@ class SetupQuestionService:
     
     @staticmethod
     @transaction.atomic
-    def import_from_excel(file, organization: Organization = None):
+    def import_from_excel(file, organization: Organization = None, force_create: bool = False):
         """
         Import setup questions from Excel file.
         
         Args:
             file: Uploaded Excel file
             organization: Organization instance (optional)
+            force_create: If True, always create new questions even if they exist (default: False)
             
         Returns:
             Tuple of (created_count, updated_count, errors)
@@ -274,30 +275,27 @@ class SetupQuestionService:
                     is_required = row_data.get('is_required', True)
                     order = row_data.get('order', 0) or 0
                     
-                    # Check if question already exists (by text, prioritize same organization, then None)
+                    # Check if question already exists (only within the same organization scope)
+                    # Use exact match (case-sensitive) to avoid false matches
                     existing = None
-                    if organization:
-                        # First try to find with same organization
-                        existing = SetupQuestion.objects.filter(
-                            question_text=question_text,
-                            organization=organization
-                        ).first()
-                        # If not found, try to find with organization=None (global questions)
-                        if not existing:
+                    if not force_create:
+                        if organization:
+                            # Only match questions within the same organization
+                            # Don't match global questions - each org should have its own questions
+                            # Use exact match to be more strict
+                            existing = SetupQuestion.objects.filter(
+                                question_text=question_text,
+                                organization=organization
+                            ).first()
+                        else:
+                            # For super_admin (organization=None), only match with organization=None (global questions)
                             existing = SetupQuestion.objects.filter(
                                 question_text=question_text,
                                 organization=None
                             ).first()
-                    else:
-                        # For super_admin (organization=None), only match with organization=None
-                        existing = SetupQuestion.objects.filter(
-                            question_text=question_text,
-                            organization=None
-                        ).first()
                     
-                    if existing:
-                        # Update existing
-                        existing.organization = organization  # Update organization
+                    if existing and not force_create:
+                        # Update existing question within the same organization
                         existing.domain = row_data.get('domain', '').strip() or ''
                         existing.control = row_data.get('control', '').strip() or ''
                         existing.framework = framework
@@ -309,7 +307,7 @@ class SetupQuestionService:
                         existing.save()
                         updated_count += 1
                     else:
-                        # Create new
+                        # Create new question for this organization
                         SetupQuestion.objects.create(
                             organization=organization,
                             question_text=question_text,
@@ -335,7 +333,7 @@ class SetupQuestionService:
     
     @staticmethod
     @transaction.atomic
-    def create_template_from_questions(question_ids: List[int], template_data: Dict[str, Any], organization: Organization = None) -> QuestionTemplate:
+    def create_template_from_questions(question_ids: List[int], template_data: Dict[str, Any], organization: Organization = None, question_weightages: Dict[int, float] = None) -> QuestionTemplate:
         """
         Create a template from selected setup questions.
         
@@ -343,16 +341,22 @@ class SetupQuestionService:
             question_ids: List of SetupQuestion IDs
             template_data: Template data (name, description, category, framework)
             organization: Organization instance (optional)
+            question_weightages: Dict mapping question_id to weightage (optional)
             
         Returns:
             Created QuestionTemplate instance
         """
-        # Get questions
+        # Get questions in the order they were selected
         questions = SetupQuestion.objects.filter(id__in=question_ids)
         if not questions.exists():
             raise ValidationError('No valid questions selected.')
         
-        # Create template
+        # Create a mapping to preserve order
+        question_map = {q.id: q for q in questions}
+        ordered_questions = [question_map[qid] for qid in question_ids if qid in question_map]
+        
+        # Create template (as draft if status is draft, otherwise published)
+        status = template_data.get('status', 'published')
         template = QuestionTemplate.objects.create(
             name=template_data['name'],
             description=template_data.get('description', ''),
@@ -360,11 +364,19 @@ class SetupQuestionService:
             framework=template_data.get('framework', ''),
             scope='organization',
             organization=organization,
-            is_active=True
+            is_active=True,
+            status=status
         )
         
-        # Create questions in template with default weightage=1.0
-        for idx, setup_question in enumerate(questions):
+        # Create questions in template with custom weightages
+        for idx, setup_question in enumerate(ordered_questions):
+            # Get weightage from question_weightages dict if provided, otherwise use question's weightage or default to 1.0
+            weightage = 1.0
+            if question_weightages and setup_question.id in question_weightages:
+                weightage = float(question_weightages[setup_question.id])
+            elif setup_question.weightage:
+                weightage = float(setup_question.weightage)
+            
             Question.objects.create(
                 template=template,
                 question_text=setup_question.question_text,
@@ -372,9 +384,10 @@ class SetupQuestionService:
                 category=setup_question.category,
                 domain=setup_question.domain,
                 control=setup_question.control,
+                framework=setup_question.framework or '',
                 order=idx,
                 is_required=setup_question.is_required,
-                weightage=1.0  # Default weightage as specified
+                weightage=weightage
             )
         
         return template

@@ -12,7 +12,16 @@
          showSendConfirmationModal = false;
          showEditDeadlineModal = false;
      "
-     class="space-y-6">
+     x-effect="
+         (() => {
+             const lock = showConfirmationModal || showSendConfirmationModal || showCreateModal || showEditDeadlineModal;
+             [document.documentElement, document.body].forEach(el => {
+                 el.classList.toggle('overflow-hidden', lock);
+                 el.style.height = lock ? '100vh' : '';
+             });
+         })()
+     "
+     class="space-y-6 min-h-screen flex flex-col">
     <!-- Confirmation Modal -->
     <div x-show="showConfirmationModal" 
          x-cloak
@@ -22,7 +31,7 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100"
          x-transition:leave-end="opacity-0"
-         class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm"
+         class="fixed inset-0 z-50 w-screen h-screen flex items-center justify-center bg-black bg-opacity-60 backdrop-blur-sm"
          @click.self="showConfirmationModal = false">
         <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-8 transform transition-all"
              x-transition:enter="transition ease-out duration-300"
@@ -83,7 +92,7 @@
              x-transition:leave="transition ease-in duration-200"
              x-transition:leave-start="opacity-100"
              x-transition:leave-end="opacity-0"
-             class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm"
+             class="fixed inset-0 z-50 w-screen h-screen flex items-center justify-center bg-black bg-opacity-60 backdrop-blur-sm"
              @click.self="showSendConfirmationModal = false">
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-8 transform transition-all"
                  x-transition:enter="transition ease-out duration-300"
@@ -101,7 +110,7 @@
                         Are you sure you want to send this questionnaire to <strong class="text-[#0066FF] dark:text-[#00C8FF]" x-text="sendConfirmationVendorName || 'the vendor'"></strong>?
                     </p>
                     <p class="text-sm text-slate-500 dark:text-slate-400 text-center">
-                        An email will be sent to the vendor with the questionnaire link.
+                        An email will be sent to the vendor poc with the questionnaire link.
                     </p>
                 </div>
                 <div class="flex items-center justify-center space-x-4">
@@ -126,8 +135,8 @@
                     <i class="fas fa-file-alt text-white text-xl"></i>
                 </div>
                 <div>
-                    <h1 class="text-4xl font-bold bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-white dark:via-slate-100 dark:to-white bg-clip-text text-transparent">Questionnaires</h1>
-                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Create and manage vendor questionnaires</p>
+                    <h1 class="text-4xl font-bold bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-white dark:via-slate-100 dark:to-white bg-clip-text text-transparent">Assessments</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Create and Manage Assessments</p>
                 </div>
             </div>
         </div>
@@ -135,7 +144,7 @@
                 @click="showCreateModal = true" 
                 class="px-6 py-3.5 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 group">
             <i class="fas fa-plus text-sm group-hover:rotate-90 transition-transform duration-300"></i>
-            <span>Create Questionnaire</span>
+            <span>Create Assessment</span>
         </button>
     </div>
 
@@ -164,6 +173,9 @@
                                     <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" x-text="questionnaire.title"></h3>
                                 </div>
                                 <p class="text-sm font-medium text-slate-600 dark:text-slate-400 ml-[52px]" x-text="questionnaire.vendor_name"></p>
+                                <p class="text-xs font-medium text-slate-500 dark:text-slate-500 ml-[52px] mt-0.5" x-show="questionnaire.project_display_name || questionnaire.project_name" x-text="'Project: ' + (questionnaire.project_display_name || questionnaire.project_name || '-')"></p>
+                                <p class="text-xs font-medium text-slate-500 dark:text-slate-500 ml-[52px] mt-0.5" x-show="questionnaire.assessment_type" x-text="'Type: ' + (questionnaire.assessment_type === 'initial' ? 'Initial' : questionnaire.assessment_type === 'periodic' ? 'Periodic' : questionnaire.assessment_type === 'triggered_by_incident' ? 'Triggered by incident' : questionnaire.assessment_type)"></p>
+                                <p class="text-xs font-medium text-slate-500 dark:text-slate-500 ml-[52px] mt-0.5" x-show="questionnaire.assessment_scope && questionnaire.assessment_scope.length" x-text="'Scope: ' + (questionnaire.assessment_scope || []).map(s => ({ data_protection: 'Data Protection', cloud_security: 'Cloud Security', infrastructure_security: 'Infrastructure Security', application_security: 'Application Security', compliance: 'Compliance', other: 'Other' }[s] || s)).join(', ')"></p>
                             </div>
                             <div class="flex items-center space-x-2">
                                 <span class="px-3.5 py-1.5 rounded-full text-xs font-bold border-2 shadow-sm"
@@ -216,6 +228,14 @@
                                 <i class="fas fa-eye"></i>
                                 <span>View</span>
                             </button>
+                            <button x-show="(questionnaire.status === 'sent' || questionnaire.status === 'in_progress') && questionnaire.deadline && questionnaire.status !== 'completed' && userRole !== 'view_only'"
+                                    @click="sendReminder(questionnaire.id, false)"
+                                    :disabled="sendingReminderId === questionnaire.id"
+                                    class="flex-1 px-4 py-2.5 text-sm font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-xl hover:bg-amber-100 dark:hover:bg-amber-900/30 hover:scale-105 transition-all duration-200 shadow-sm hover:shadow-md flex items-center justify-center space-x-2 disabled:opacity-50">
+                                <i class="fas fa-bell" x-show="sendingReminderId !== questionnaire.id"></i>
+                                <i class="fas fa-spinner fa-spin" x-show="sendingReminderId === questionnaire.id"></i>
+                                <span>Send reminder</span>
+                            </button>
                             <button x-show="questionnaire.status === 'draft' && userRole !== 'view_only'" 
                                     @click="sendQuestionnaire(questionnaire.id)"
                                     class="flex-1 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-200 shadow-lg flex items-center justify-center space-x-2">
@@ -238,7 +258,7 @@
             <button @click="showCreateModal = true" 
                     class="px-8 py-3.5 bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 mx-auto">
                 <i class="fas fa-plus"></i>
-                <span>Create Questionnaire</span>
+                <span>Create Assessment</span>
             </button>
         </div>
     </div>
@@ -246,7 +266,7 @@
     <!-- Create Questionnaire Modal -->
     <div x-show="showCreateModal" 
          x-cloak
-         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         class="fixed inset-0 w-screen h-screen bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
          @click.self="closeCreateModal()">
         <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-gray-200/50 dark:border-slate-700/50">
             <div class="p-6 border-b-2 border-gray-200/50 dark:border-slate-700/50 bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/30 dark:to-slate-800/30">
@@ -255,7 +275,7 @@
                         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 flex items-center justify-center shadow-lg">
                             <i class="fas fa-file-alt text-white"></i>
                         </div>
-                        <h2 class="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">Create Questionnaire</h2>
+                        <h2 class="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">Create Assessment</h2>
                     </div>
                     <button @click="closeCreateModal()" class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm">
                         <i class="fas fa-times"></i>
@@ -272,7 +292,8 @@
                             class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
                         <option value="">Select a vendor</option>
                         <template x-for="vendor in vendors" :key="vendor.id">
-                            <option :value="vendor.id" x-text="vendor.company_name"></option>
+                            <option :value="vendor.id"
+                                    x-text="(vendor.projects_detail && vendor.projects_detail.length) ? (vendor.company_name + ' (' + vendor.projects_detail.map(p => p.name).join(', ') + ')') : vendor.company_name"></option>
                         </template>
                     </select>
                 </div>
@@ -284,17 +305,81 @@
                            class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md">
                 </div>
 
-                <!-- Project Name -->
+                <!-- Project (vendor-linked projects) -->
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Project Name *</label>
-                    <select x-model="questionnaireForm.project_name" required
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Project</label>
+                    <select x-model="questionnaireForm.project_id"
                             class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
-                        <option value="">Select a project</option>
-                        <template x-for="projectName in projectNames" :key="projectName">
-                            <option :value="projectName" x-text="projectName"></option>
+                        <option value="">Select a project (optional)</option>
+                        <template x-for="proj in vendorProjects" :key="proj.id">
+                            <option :value="proj.id" x-text="proj.name"></option>
                         </template>
                     </select>
-                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Select from existing projects assigned to vendors</p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Select from projects linked to the chosen vendor</p>
+                    <div class="mt-2 pt-2 border-t border-gray-200 dark:border-slate-600">
+                        <p class="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Don't see your project? Add new:</p>
+                        <div class="flex gap-2">
+                            <input type="text"
+                                   x-model="newProjectName"
+                                   @keydown.enter.prevent="addNewProjectQuestionnaire()"
+                                   placeholder="Enter project name"
+                                   class="flex-1 px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400">
+                            <button type="button"
+                                    @click="addNewProjectQuestionnaire()"
+                                    :disabled="addingProject || !(newProjectName && newProjectName.trim()) || !questionnaireForm.vendor_id"
+                                    class="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg hover:from-blue-700 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                                    title="Select a vendor first">
+                                <span x-show="!addingProject">Add and select</span>
+                                <span x-show="addingProject"><i class="fas fa-spinner fa-spin"></i></span>
+                            </button>
+                        </div>
+                        <p x-show="!questionnaireForm.vendor_id" class="mt-1 text-xs text-amber-600 dark:text-amber-400">Select a vendor first.</p>
+                        <p x-show="addProjectError" class="mt-1 text-xs text-red-600 dark:text-red-400" x-text="addProjectError"></p>
+                    </div>
+                </div>
+
+                <!-- Assessment Type -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Assessment Type</label>
+                    <select x-model="questionnaireForm.assessment_type"
+                            class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md appearance-none cursor-pointer">
+                        <option value="">Select type</option>
+                        <option value="initial">Initial</option>
+                        <option value="periodic">Periodic</option>
+                        <option value="triggered_by_incident">Triggered by incident</option>
+                    </select>
+                </div>
+
+                <!-- Assessment Scope (multiple) -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Assessment Scope</label>
+                    <div class="border border-gray-300 dark:border-slate-600 rounded-lg p-3 space-y-2 max-h-48 overflow-y-auto">
+                        <label class="flex items-center space-x-3 p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded cursor-pointer">
+                            <input type="checkbox" value="data_protection" x-model="questionnaireForm.assessment_scope" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <span class="text-sm text-slate-900 dark:text-slate-100">Data Protection</span>
+                        </label>
+                        <label class="flex items-center space-x-3 p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded cursor-pointer">
+                            <input type="checkbox" value="cloud_security" x-model="questionnaireForm.assessment_scope" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <span class="text-sm text-slate-900 dark:text-slate-100">Cloud Security</span>
+                        </label>
+                        <label class="flex items-center space-x-3 p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded cursor-pointer">
+                            <input type="checkbox" value="infrastructure_security" x-model="questionnaireForm.assessment_scope" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <span class="text-sm text-slate-900 dark:text-slate-100">Infrastructure Security</span>
+                        </label>
+                        <label class="flex items-center space-x-3 p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded cursor-pointer">
+                            <input type="checkbox" value="application_security" x-model="questionnaireForm.assessment_scope" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <span class="text-sm text-slate-900 dark:text-slate-100">Application Security</span>
+                        </label>
+                        <label class="flex items-center space-x-3 p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded cursor-pointer">
+                            <input type="checkbox" value="compliance" x-model="questionnaireForm.assessment_scope" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <span class="text-sm text-slate-900 dark:text-slate-100">Compliance</span>
+                        </label>
+                        <label class="flex items-center space-x-3 p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded cursor-pointer">
+                            <input type="checkbox" value="other" x-model="questionnaireForm.assessment_scope" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <span class="text-sm text-slate-900 dark:text-slate-100">Other</span>
+                        </label>
+                    </div>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Select one or more scopes</p>
                 </div>
 
                 <!-- Description -->
@@ -304,9 +389,20 @@
                               class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md"></textarea>
                 </div>
 
+                <!-- Vendor reply-to email -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Reply-to Email for Vendors</label>
+                    <input type="email"
+                           x-model="questionnaireForm.contact_email"
+                           placeholder="name@company.com"
+                           class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/50 dark:text-slate-100 transition-all duration-200 shadow-sm hover:shadow-md"
+                           autocomplete="email">
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Vendors will see this address in their invite to contact your team with questions.</p>
+                </div>
+
                 <!-- Question Templates -->
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Select Question Templates *</label>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Select Questionnaire *</label>
                     <div class="border border-gray-300 dark:border-slate-600 rounded-lg p-4 max-h-64 overflow-y-auto">
                         <template x-for="template in availableTemplates" :key="template.id">
                             <label class="flex items-center space-x-3 p-3 hover:bg-gray-50 dark:hover:bg-slate-700 rounded-lg cursor-pointer">
@@ -361,7 +457,7 @@
     <!-- Edit Deadline Modal -->
     <div x-show="showEditDeadlineModal" 
          x-cloak
-         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         class="fixed inset-0 w-screen h-screen bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
          @click.self="closeEditDeadlineModal()">
         <div class="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl shadow-2xl max-w-md w-full border border-gray-200/50 dark:border-slate-700/50">
             <div class="p-6 border-b-2 border-gray-200/50 dark:border-slate-700/50 bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-700/30 dark:to-slate-800/30">
@@ -436,15 +532,24 @@ function questionnairesPage() {
         savingDeadline: false,
         editDeadlineError: '',
         selectedQuestionnaire: null,
+        sendingReminderId: null,
         userRole: '',
         editDeadlineForm: {
             deadline: ''
         },
+        vendorProjects: [],
+        newProjectName: '',
+        addProjectError: '',
+        addingProject: false,
         questionnaireForm: {
             vendor_id: '',
             title: '',
+            project_id: '',
             project_name: '',
             description: '',
+            contact_email: '',
+            assessment_type: '',
+            assessment_scope: [],
             template_ids: [],
             deadline: ''
         },
@@ -584,6 +689,7 @@ function questionnairesPage() {
                 if (response.ok) {
                     const data = await response.json();
                     this.projectNames = data.project_names || [];
+                    this.vendorProjects = data.projects || [];
                 }
             } catch (error) {
                 console.error('Error loading project names:', error);
@@ -594,15 +700,58 @@ function questionnairesPage() {
             // When vendor changes, reload projects for that vendor and templates
             if (this.questionnaireForm.vendor_id) {
                 this.loadProjectNames(this.questionnaireForm.vendor_id);
-                // Reset project_name when vendor changes
+                this.questionnaireForm.project_id = '';
                 this.questionnaireForm.project_name = '';
             } else {
-                // If no vendor selected, clear projects
                 this.projectNames = [];
+                this.vendorProjects = [];
+                this.questionnaireForm.project_id = '';
                 this.questionnaireForm.project_name = '';
             }
+            this.addProjectError = '';
             // Also reload templates
             this.loadVendorTemplates();
+        },
+
+        async addNewProjectQuestionnaire() {
+            const name = (this.newProjectName || '').trim();
+            if (!name) {
+                this.addProjectError = 'Enter a project name.';
+                return;
+            }
+            if (!this.questionnaireForm.vendor_id) {
+                this.addProjectError = 'Select a vendor first.';
+                return;
+            }
+            this.addingProject = true;
+            this.addProjectError = '';
+            try {
+                const token = localStorage.getItem('access_token');
+                const res = await fetch('/api/assessments/projects/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: name,
+                        vendor_id: parseInt(this.questionnaireForm.vendor_id, 10)
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    await this.loadProjectNames(this.questionnaireForm.vendor_id);
+                    this.questionnaireForm.project_id = data.id;
+                    this.newProjectName = '';
+                } else {
+                    this.addProjectError = data.error || 'Failed to add project.';
+                }
+            } catch (error) {
+                this.addProjectError = 'An error occurred. Try again.';
+                console.error('Error adding project:', error);
+            } finally {
+                this.addingProject = false;
+            }
         },
 
         async loadVendorTemplates() {
@@ -625,6 +774,12 @@ function questionnairesPage() {
                 
                 // Prepare form data
                 const formData = { ...this.questionnaireForm };
+                // Send project_id as number or null (backend accepts optional project_id)
+                if (formData.project_id === '' || formData.project_id == null) {
+                    formData.project_id = null;
+                } else {
+                    formData.project_id = parseInt(formData.project_id, 10);
+                }
                 
                 // Convert datetime-local to ISO format with timezone
                 // This preserves the exact date/time the user selected
@@ -750,6 +905,39 @@ function questionnairesPage() {
             window.location.href = `/dashboard/questionnaires/${id}/`;
         },
 
+        async sendReminder(questionnaireId, escalation) {
+            const questionnaire = this.questionnaires.find(q => q.id === questionnaireId);
+            const vendorName = questionnaire?.vendor_name || 'the vendor';
+            if (!confirm(`Send reminder to ${vendorName}? This will email all vendor POCs.`)) return;
+            this.sendingReminderId = questionnaireId;
+            try {
+                const token = localStorage.getItem('access_token');
+                const url = `/api/questionnaires/${questionnaireId}/send_reminder/${escalation ? '?escalation=true' : ''}`;
+                const response = await fetch(`/api/questionnaires/${questionnaireId}/send_reminder/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ escalation: !!escalation })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok && data.success) {
+                    this.confirmationModalType = 'success';
+                    this.confirmationVendorName = vendorName;
+                    this.confirmationErrorMessage = '';
+                    this.showConfirmationModal = true;
+                } else {
+                    alert(data.error || 'Failed to send reminder.');
+                }
+            } catch (error) {
+                console.error('Error sending reminder:', error);
+                alert('An error occurred while sending the reminder.');
+            } finally {
+                this.sendingReminderId = null;
+            }
+        },
+
         formatDate(dateString) {
             if (!dateString) return '';
             const date = new Date(dateString);
@@ -859,35 +1047,34 @@ function questionnairesPage() {
             }
         },
 
-        async downloadReport(questionnaireId) {
+        async downloadReport(questionnaireId, format) {
+            const isExcel = format === 'excel';
+            const endpoint = isExcel ? 'download_report_excel' : 'download_report';
+            const defaultExt = isExcel ? '.xlsx' : '.pdf';
             try {
                 const token = localStorage.getItem('access_token');
-                const response = await fetch(`/api/questionnaires/${questionnaireId}/download_report/`, {
+                const response = await fetch(`/api/questionnaires/${questionnaireId}/${endpoint}/`, {
                     method: 'GET',
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
+                    headers: { 'Authorization': `Bearer ${token}` }
                 });
-
                 if (response.ok) {
-                    // Get the blob from response
+                    const contentDisposition = response.headers.get('Content-Disposition');
+                    let filename = `questionnaire_report_${questionnaireId}${defaultExt}`;
+                    if (contentDisposition) {
+                        const m = contentDisposition.match(/filename="(.+)"/);
+                        if (m) filename = m[1];
+                    }
                     const blob = await response.blob();
-                    
-                    // Create a temporary URL for the blob
                     const url = window.URL.createObjectURL(blob);
-                    
-                    // Create a temporary anchor element and trigger download
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = `questionnaire_report_${questionnaireId}.pdf`;
+                    a.download = filename;
                     document.body.appendChild(a);
                     a.click();
-                    
-                    // Clean up
                     window.URL.revokeObjectURL(url);
                     document.body.removeChild(a);
                 } else {
-                    const data = await response.json();
+                    const data = await response.json().catch(() => ({}));
                     alert(data.error || 'Failed to download report');
                 }
             } catch (error) {
@@ -899,11 +1086,17 @@ function questionnairesPage() {
         closeCreateModal() {
             this.showCreateModal = false;
             this.formError = '';
+            this.newProjectName = '';
+            this.addProjectError = '';
             this.questionnaireForm = {
                 vendor_id: '',
                 title: '',
+                project_id: '',
                 project_name: '',
                 description: '',
+                contact_email: '',
+                assessment_type: '',
+                assessment_scope: [],
                 template_ids: [],
                 deadline: ''
             };

@@ -23,7 +23,7 @@ class QuestionSerializer(serializers.ModelSerializer):
         model = Question
         fields = [
             'id', 'question_text', 'question_type', 'category',
-            'domain', 'control', 'order', 'is_required', 'help_text', 
+            'domain', 'control', 'framework', 'order', 'is_required', 'help_text', 
             'weightage', 'weightage_display', 'created_at'
         ]
         read_only_fields = ['created_at', 'weightage_display']
@@ -33,16 +33,29 @@ class QuestionTemplateSerializer(serializers.ModelSerializer):
     """Serializer for QuestionTemplate."""
     questions = QuestionSerializer(many=True, read_only=True)
     question_count = serializers.IntegerField(source='questions.count', read_only=True)
+    frameworks = serializers.SerializerMethodField()
     
     class Meta:
         model = QuestionTemplate
         fields = [
-            'id', 'name', 'description', 'category', 'framework',
-            'scope', 'organization', 'is_active', 'questions',
+            'id', 'name', 'description', 'category', 'framework', 'frameworks',
+            'scope', 'organization', 'is_active', 'status', 'questions',
             'question_count', 'generation_status', 'generation_task_id',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['created_at', 'updated_at', 'generation_status', 'generation_task_id']
+        read_only_fields = ['created_at', 'updated_at', 'generation_status', 'generation_task_id', 'frameworks']
+    
+    def get_frameworks(self, obj):
+        """Get all unique frameworks from template's questions."""
+        # Get frameworks from questions
+        question_frameworks = obj.questions.exclude(framework='').exclude(framework__isnull=True).values_list('framework', flat=True).distinct()
+        frameworks_list = list(question_frameworks)
+        
+        # If template has a framework field set, include it
+        if obj.framework and obj.framework not in frameworks_list:
+            frameworks_list.append(obj.framework)
+        
+        return frameworks_list
     
     def to_representation(self, instance):
         """Override to make category optional in representation."""

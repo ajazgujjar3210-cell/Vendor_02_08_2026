@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import login
 from django.contrib.auth import password_validation
@@ -27,9 +28,15 @@ from .serializers import (
 from .services.user_service import UserService
 
 
+class LoginRateThrottle(AnonRateThrottle):
+    """Custom throttle for login endpoint - allows more attempts."""
+    rate = '20/minute'  # Allow 20 login attempts per minute (more permissive than default)
+
+
 class LoginView(APIView):
     """Login endpoint with JWT token generation."""
     permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
     
     def post(self, request):
         """Authenticate user and return JWT tokens."""
@@ -43,6 +50,19 @@ class LoginView(APIView):
         # Authenticate user
         user = UserService.authenticate_user(username, password)
         if not user:
+            # Log failed login attempt
+            try:
+                from audit_logs.services.audit_service import AuditService
+                AuditService.log_action(
+                    action_type='login_failed',
+                    user=None,
+                    request=request,
+                    obj=username,
+                    description=f"Failed login attempt for username: {username}"
+                )
+            except Exception:
+                pass  # Don't break login if logging fails
+            
             return Response(
                 {'error': 'Invalid credentials.'},
                 status=status.HTTP_401_UNAUTHORIZED
@@ -79,6 +99,18 @@ class LoginView(APIView):
         from django.utils import timezone
         user.last_login = timezone.now()
         user.save(update_fields=['last_login'])
+        
+        # Log successful login
+        try:
+            from audit_logs.services.audit_service import AuditService
+            AuditService.log_action(
+                action_type='login',
+                user=user,
+                request=request,
+                description=f"{user.get_full_name()} logged in successfully"
+            )
+        except Exception:
+            pass  # Don't break login if logging fails
         
         # Generate JWT tokens
         refresh = RefreshToken.for_user(user)
@@ -120,9 +152,20 @@ class CurrentUserView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        """Return current user information."""
-        serializer = UserSerializer(request.user)
-        return Response(serializer.data)
+        """Return current user information with caching."""
+        from django.core.cache import cache
+        from core.cache_utils import get_or_set_cache
+        
+        # Cache user info for 60 seconds to reduce database queries
+        cache_key = f"current_user:{request.user.id}"
+        
+        def get_user_data():
+            serializer = UserSerializer(request.user)
+            return serializer.data
+        
+        # Get from cache or calculate (60 second timeout)
+        user_data = get_or_set_cache(cache_key, get_user_data, timeout=60)
+        return Response(user_data)
 
 
 class UserListView(generics.ListCreateAPIView):
@@ -179,6 +222,13 @@ class UserListView(generics.ListCreateAPIView):
         """Create user with invitation if no password provided."""
         try:
             serializer = self.get_serializer(data=request.data)
+            
+            # Pass organization context to serializer for email validation
+            if 'password' not in request.data:
+                # Ensure organization admin has an organization
+                if request.user.organization:
+                    serializer.context['organization'] = request.user.organization
+            
             serializer.is_valid(raise_exception=True)
             
             # Check if this is invitation-based creation
@@ -197,6 +247,19 @@ class UserListView(generics.ListCreateAPIView):
                 
                 try:
                     user = UserService.create_user_with_invitation(user_data)
+                    
+                    # Log user creation/invitation
+                    try:
+                        from audit_logs.services.audit_service import AuditService
+                        AuditService.log_action(
+                            action_type='user_invite',
+                            user=request.user,
+                            request=request,
+                            obj=user,
+                            description=f"{request.user.get_full_name()} invited user: {user.email}"
+                        )
+                    except Exception:
+                        pass  # Don't break user creation if logging fails
                     
                     # Try to send invitation email, but don't fail user creation if email fails
                     try:
@@ -233,7 +296,30 @@ class UserListView(generics.ListCreateAPIView):
                     )
             else:
                 # Regular user creation with password
-                return super().create(request, *args, **kwargs)
+                response = super().create(request, *args, **kwargs)
+                
+                # Log user creation if successful
+                if response.status_code == status.HTTP_201_CREATED:
+                    try:
+                        from audit_logs.services.audit_service import AuditService
+                        user_data = response.data
+                        # Get the created user
+                        if 'id' in user_data:
+                            try:
+                                created_user = User.objects.get(id=user_data['id'])
+                                AuditService.log_action(
+                                    action_type='user_create',
+                                    user=request.user,
+                                    request=request,
+                                    obj=created_user,
+                                    description=f"{request.user.get_full_name()} created user: {created_user.username}"
+                                )
+                            except User.DoesNotExist:
+                                pass
+                    except Exception:
+                        pass  # Don't break user creation if logging fails
+                
+                return response
         except DRFValidationError as e:
             # Handle DRF validation errors (from serializer.is_valid)
             logger = logging.getLogger(__name__)
@@ -286,19 +372,100 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
         """Update user details."""
         instance = self.get_object()
         
-        # Ensure Organization Admin can only edit users in their organization
-        if request.user.role != 'super_admin':
+        # Super admin can only edit organization admins
+        if request.user.role == 'super_admin':
+            if instance.role != 'organization_admin':
+                return Response(
+                    {'error': 'Super admin can only edit organization admins.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+        else:
+            # Ensure Organization Admin can only edit users in their organization
             if instance.organization != request.user.organization:
                 return Response(
                     {'error': 'You do not have permission to edit this user.'},
                     status=status.HTTP_403_FORBIDDEN
                 )
+            
+            # Prevent Organization Admin from changing their own role
+            if instance.id == request.user.id:
+                new_role = request.data.get('role')
+                if new_role and new_role != 'organization_admin':
+                    return Response(
+                        {'error': 'You cannot change your own role. Organization admins must remain as organization admin.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
         
-        serializer = self.get_serializer(instance, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        self.perform_update(serializer)
+        # Handle email change for organization admin (super admin only)
+        new_email = request.data.get('email', None)
+        email_changed = False
+        if new_email and request.user.role == 'super_admin' and instance.role == 'organization_admin':
+            new_email = new_email.strip().lower()
+            old_email = instance.email.lower() if instance.email else ''
+            if new_email != old_email:
+                # Email is being changed - initiate email change flow
+                from users.services.user_service import UserService
+                try:
+                    UserService.initiate_email_change(instance, new_email)
+                    email_changed = True
+                except Exception as e:
+                    return Response(
+                        {'error': str(e)},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
         
-        return Response(serializer.data)
+        # Handle password update for super admin (no old password required)
+        password = request.data.get('password', None)
+        # Create a mutable copy of request.data
+        if hasattr(request.data, '_mutable'):
+            update_data = request.data.copy()
+            update_data._mutable = True
+        else:
+            update_data = dict(request.data) if isinstance(request.data, dict) else {k: v for k, v in request.data.items()}
+        
+        # If email was changed, remove it from update_data (it's handled separately)
+        if email_changed and 'email' in update_data:
+            del update_data['email']
+        
+        if password and request.user.role == 'super_admin':
+            # Remove password from update_data so serializer doesn't try to handle it
+            if 'password' in update_data:
+                del update_data['password']
+            # Validate password
+            from django.contrib.auth import password_validation
+            try:
+                password_validation.validate_password(password, user=instance)
+                instance.set_password(password)
+                instance.save()
+            except Exception as e:
+                return Response(
+                    {'error': f'Password validation failed: {str(e)}'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        elif 'password' in update_data:
+            # Remove password from update_data if not being set by super admin
+            del update_data['password']
+        
+        # Update other fields (first_name, last_name, etc.) even if email was changed
+        # Only skip if update_data is empty (nothing else to update)
+        if update_data:
+            serializer = self.get_serializer(instance, data=update_data, partial=True)
+            # Pass request context to serializer for validation
+            serializer.context['request'] = request
+            serializer.is_valid(raise_exception=True)
+            self.perform_update(serializer)
+        
+        # Reload instance to get updated data
+        instance.refresh_from_db()
+        response_serializer = self.get_serializer(instance)
+        
+        # If email was changed, add a message
+        if email_changed:
+            response_data = response_serializer.data
+            response_data['message'] = 'Email change invitation has been sent to the new email address. The user must accept the invitation to complete the email change. Other fields (name, etc.) have been updated.'
+            return Response(response_data)
+        
+        return Response(response_serializer.data)
     
     def destroy(self, request, *args, **kwargs):
         """Delete user."""
@@ -310,6 +477,13 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
                 return Response(
                     {'error': 'You do not have permission to delete this user.'},
                     status=status.HTTP_403_FORBIDDEN
+                )
+            
+            # Prevent Organization Admin from deleting themselves
+            if instance.id == request.user.id:
+                return Response(
+                    {'error': 'You cannot delete your own account. Please contact a super admin if you need to delete your account.'},
+                    status=status.HTTP_400_BAD_REQUEST
                 )
         
         self.perform_destroy(instance)
@@ -428,23 +602,59 @@ class PasswordChangeView(APIView):
     
     def post(self, request):
         """Change user password."""
-        serializer = PasswordChangeSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        user = request.user
-        if not user.check_password(serializer.validated_data['old_password']):
+        try:
+            serializer = PasswordChangeSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            
+            user = request.user
+            old_password = serializer.validated_data['old_password']
+            new_password = serializer.validated_data['new_password']
+            
+            # Check if old password is correct
+            if not user.check_password(old_password):
+                return Response(
+                    {'error': 'Invalid current password. Please enter your current password correctly.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Additional check: ensure old and new passwords are different
+            if old_password == new_password:
+                return Response(
+                    {'error': 'New password must be different from your current password.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Set new password (validation already done in serializer)
+            user.set_password(new_password)
+            user.save()
+            
+            return Response({'success': True, 'message': 'Password changed successfully.'})
+        except DRFValidationError as e:
+            # Handle serializer validation errors (strong password requirements, etc.)
+            error_messages = []
+            if hasattr(e, 'detail'):
+                if isinstance(e.detail, dict):
+                    for field, messages in e.detail.items():
+                        if isinstance(messages, list):
+                            error_messages.extend([str(msg) for msg in messages])
+                        else:
+                            error_messages.append(str(messages))
+                elif isinstance(e.detail, list):
+                    error_messages = [str(msg) for msg in e.detail]
+                else:
+                    error_messages = [str(e.detail)]
+            else:
+                error_messages = [str(e)]
+            
             return Response(
-                {'error': 'Invalid old password.'},
+                {'error': ' '.join(error_messages) if error_messages else 'Password validation failed.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
-        # Validate new password before setting
-        new_password = serializer.validated_data['new_password']
-        password_validation.validate_password(new_password, user=user)
-        user.set_password(new_password)
-        user.save()
-        
-        return Response({'success': True, 'message': 'Password changed successfully.'})
+        except Exception as e:
+            return Response(
+                {'error': f'An error occurred while changing password: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 
 class SignUpView(APIView):
@@ -460,35 +670,80 @@ class SignUpView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
+        # First check if it's a user invitation token (for email changes or user invitations)
         try:
-            organization = Organization.objects.get(invitation_token=token)
+            user = User.objects.get(invitation_token=token)
             
-            if organization.invitation_accepted_at:
-                return Response(
-                    {'error': 'This invitation has already been used.'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            
-            if not organization.invitation_email:
+            if not user.is_invitation_valid():
+                if user.invitation_expires_at and timezone.now() > user.invitation_expires_at:
+                    return Response(
+                        {'error': 'This invitation has expired.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
                 return Response(
                     {'error': 'Invalid invitation.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
-            # Extract username from email
-            username = organization.invitation_email.split('@')[0] if '@' in organization.invitation_email else organization.invitation_email
+            # Check if this is an email change
+            is_email_change = bool(user.pending_email)
             
-            return Response({
-                'organization_name': organization.name,
-                'email': organization.invitation_email,
-                'username': username,
-                'token': token
-            })
-        except Organization.DoesNotExist:
-            return Response(
-                {'error': 'Invalid or expired invitation token.'},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            # Get role display name
+            role_display = dict(User.ROLE_CHOICES).get(user.role, user.role)
+            response_data = {
+                'email': user.pending_email if is_email_change else user.email,
+                'username': user.username,
+                'organization_name': user.organization.name if user.organization else None,
+                'role': role_display,
+                'token': token,
+                'invitation_type': 'user',
+                'is_email_change': is_email_change
+            }
+            
+            if is_email_change:
+                response_data['old_email'] = user.email
+                response_data['new_email'] = user.pending_email
+            
+            return Response(response_data)
+        except User.DoesNotExist:
+            # If not a user token, check if it's an organization invitation token
+            try:
+                organization = Organization.objects.get(invitation_token=token)
+                
+                if organization.invitation_accepted_at:
+                    return Response(
+                        {'error': 'This invitation has already been used.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                
+                if not organization.invitation_email:
+                    return Response(
+                        {'error': 'Invalid invitation.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                
+                # Check if invitation has expired
+                if organization.invitation_expires_at and timezone.now() > organization.invitation_expires_at:
+                    return Response(
+                        {'error': 'This invitation has expired.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                
+                # Extract username from email
+                username = organization.invitation_email.split('@')[0] if '@' in organization.invitation_email else organization.invitation_email
+                
+                return Response({
+                    'organization_name': organization.name,
+                    'email': organization.invitation_email,
+                    'username': username,
+                    'token': token,
+                    'invitation_type': 'organization'
+                })
+            except Organization.DoesNotExist:
+                return Response(
+                    {'error': 'Invalid or expired invitation token.'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
     
     def post(self, request):
         """Complete sign-up with password."""
@@ -498,6 +753,47 @@ class SignUpView(APIView):
         token = serializer.validated_data['token']
         password = serializer.validated_data['password']
         
+        # First check if it's a user invitation token (for email changes or user invitations)
+        try:
+            # Check if user exists with this token before accepting
+            user_before = User.objects.get(invitation_token=token)
+            is_email_change = bool(user_before.pending_email)
+            
+            user = UserService.accept_invitation(token, password)
+            # Check if MFA is required
+            mfa_required = UserService.is_mfa_required(user) and not user.mfa_enabled
+            
+            if is_email_change:
+                message = 'Email change completed and password set successfully. MFA setup is required to activate your account.'
+                mfa_required = True  # Always require MFA for email changes
+            else:
+                message = 'Password set successfully.' + (' MFA setup is required.' if mfa_required else ' You can now log in.')
+            
+            response_data = {
+                'success': True,
+                'message': message,
+                'username': user.username,
+                'email': user.email
+            }
+            if mfa_required:
+                response_data['mfa_required'] = True
+                response_data['token'] = user.invitation_token
+            if is_email_change:
+                response_data['email_changed'] = True
+                response_data['message'] = 'Email change completed successfully. Please set up MFA to activate your account.'
+            
+            return Response(response_data, status=status.HTTP_201_CREATED)
+        except User.DoesNotExist:
+            # If not a user token, try organization invitation
+            pass
+        except Exception as e:
+            # If it's a validation error from accept_invitation, return it
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Try organization invitation
         try:
             from django.utils import timezone
             
@@ -512,6 +808,13 @@ class SignUpView(APIView):
             if not organization.invitation_email:
                 return Response(
                     {'error': 'Invalid invitation.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Check if invitation has expired
+            if organization.invitation_expires_at and timezone.now() > organization.invitation_expires_at:
+                return Response(
+                    {'error': 'This invitation has expired.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
@@ -616,20 +919,38 @@ class UserInvitationView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
+            # Check if this is an email change
+            is_email_change = bool(user.pending_email)
+            
             # Get role display name
             role_display = dict(User.ROLE_CHOICES).get(user.role, user.role)
-            return Response({
-                'email': user.email,
+            response_data = {
+                'email': user.pending_email if is_email_change else user.email,
                 'username': user.username,
                 'organization_name': user.organization.name if user.organization else None,
                 'role': role_display,
                 'token': token,
-                'invitation_type': 'user'
-            })
+                'invitation_type': 'user',
+                'is_email_change': is_email_change
+            }
+            
+            if is_email_change:
+                response_data['old_email'] = user.email
+                response_data['new_email'] = user.pending_email
+            
+            return Response(response_data)
         except User.DoesNotExist:
             # Check if it's an organization invitation token
             try:
                 organization = Organization.objects.get(invitation_token=token)
+                
+                # Check if invitation has expired
+                if organization.invitation_expires_at and timezone.now() > organization.invitation_expires_at:
+                    return Response(
+                        {'error': 'This invitation has expired.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                
                 if organization.invitation_email:
                     username = organization.invitation_email.split('@')[0] if '@' in organization.invitation_email else organization.invitation_email
                     return Response({
@@ -658,17 +979,37 @@ class UserInvitationView(APIView):
         try:
             # Check if it's a user invitation
             try:
+                # Check if this is an email change before accepting
+                try:
+                    user_before = User.objects.get(invitation_token=token)
+                    is_email_change = bool(user_before.pending_email)
+                except User.DoesNotExist:
+                    is_email_change = False
+                
                 user = UserService.accept_invitation(token, password)
+                
                 # Check if MFA is required
                 mfa_required = UserService.is_mfa_required(user) and not user.mfa_enabled
+                
+                if is_email_change:
+                    message = 'Email change completed and password set successfully. MFA setup is required to activate your account.'
+                    mfa_required = True  # Always require MFA for email changes
+                else:
+                    message = 'Password set successfully.' + (' MFA setup is required.' if mfa_required else ' You can now log in.')
+                
                 response_data = {
                     'success': True,
-                    'message': 'Password set successfully.' + (' MFA setup is required.' if mfa_required else ' You can now log in.'),
-                    'username': user.username
+                    'message': message,
+                    'username': user.username,
+                    'email': user.email
                 }
                 if mfa_required:
                     response_data['mfa_required'] = True
                     response_data['token'] = user.invitation_token
+                if is_email_change:
+                    response_data['email_changed'] = True
+                    response_data['message'] = 'Email change completed successfully. Please set up MFA to activate your account.'
+                
                 return Response(response_data, status=status.HTTP_201_CREATED)
             except NotFoundError:
                 # Try organization invitation
@@ -683,6 +1024,13 @@ class UserInvitationView(APIView):
                 if not organization.invitation_email:
                     return Response(
                         {'error': 'Invalid invitation.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                
+                # Check if invitation has expired
+                if organization.invitation_expires_at and timezone.now() > organization.invitation_expires_at:
+                    return Response(
+                        {'error': 'This invitation has expired.'},
                         status=status.HTTP_400_BAD_REQUEST
                     )
                 

@@ -65,46 +65,71 @@
         </div>
     </template>
 
-    <!-- Page Header -->
-    <div class="flex items-center justify-between">
+    <!-- Enterprise Page Header -->
+    <div class="flex items-center justify-between mb-8">
         <div class="flex items-center space-x-4">
-            <a href="/dashboard/questionnaires/" class="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
-                <i class="fas fa-arrow-left text-xl"></i>
+            <a href="/dashboard/questionnaires/" 
+               class="w-10 h-10 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-400 hover:bg-gray-100/50 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-slate-100 transition-all"
+               aria-label="Back to questionnaires">
+                <i class="fas fa-arrow-left text-xl" aria-hidden="true"></i>
             </a>
-            <div>
-                <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100" x-text="questionnaire?.title || 'Loading...'"></h1>
-                <p class="text-sm text-slate-600 dark:text-slate-400 mt-1" x-text="questionnaire?.vendor_name || ''"></p>
+            <div class="flex items-center space-x-4">
+                <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-primary-600 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-primary-500/50 ring-2 ring-primary-400/30">
+                    <i class="fas fa-file-alt text-white text-2xl" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <h1 class="text-4xl font-bold text-slate-900 dark:text-white" x-text="questionnaire?.title || 'Loading...'"></h1>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-1 font-semibold" x-text="questionnaire?.vendor_name || ''"></p>
+                </div>
             </div>
         </div>
         <div class="flex items-center space-x-3">
-            <span class="px-4 py-2 rounded-full text-sm font-semibold border"
+            <span class="status-badge status-badge-sm"
                   :class="{
-                      'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-300 dark:border-blue-700': getDisplayStatus() === 'draft',
-                      'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 border-purple-300 dark:border-purple-700': getDisplayStatus() === 'sent',
-                      'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-700': getDisplayStatus() === 'in_progress',
-                      'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700': getDisplayStatus() === 'completed',
-                      'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-300 dark:border-red-700': getDisplayStatus() === 'expired' || getDisplayStatus() === 'declined'
+                      'status-draft': getDisplayStatus() === 'draft',
+                      'status-in-progress': getDisplayStatus() === 'sent' || getDisplayStatus() === 'in_progress',
+                      'status-completed': getDisplayStatus() === 'completed',
+                      'status-rejected': getDisplayStatus() === 'expired' || getDisplayStatus() === 'declined'
                   }"
                   x-text="getDisplayStatus() || ''"></span>
-            <!-- Download Report Button (for completed, declined, or expired questionnaires) -->
+            <!-- Download Report PDF -->
             <button x-show="(questionnaire?.status === 'completed' && questionnaire?.completion_percentage >= 100) || questionnaire?.status === 'declined' || getDisplayStatus() === 'expired'"
-                    @click="downloadReport()"
-                    :class="(questionnaire?.status === 'declined' || getDisplayStatus() === 'expired') ? 'bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700' : 'bg-gradient-to-r from-[#00C8FF] to-[#0066FF] hover:from-[#00B8E6] hover:to-[#0055E6]'"
-                    class="px-6 py-3 text-white font-semibold rounded-lg shadow-lg transition-all duration-200 flex items-center">
-                <i class="fas fa-file-pdf mr-2"></i>
-                Download Report
+                    @click="downloadReport('pdf')"
+                    :class="(questionnaire?.status === 'declined' || getDisplayStatus() === 'expired') ? 'enterprise-button enterprise-button-error' : 'enterprise-button enterprise-button-primary'"
+                    class="hover:scale-105 active:scale-95 flex items-center space-x-2"
+                    aria-label="Download PDF report">
+                <i class="fas fa-file-pdf" aria-hidden="true"></i>
+                <span>Download PDF</span>
+            </button>
+            <!-- Download Report Excel -->
+            <button x-show="(questionnaire?.status === 'completed' && questionnaire?.completion_percentage >= 100) || questionnaire?.status === 'declined' || getDisplayStatus() === 'expired'"
+                    @click="downloadReport('excel')"
+                    class="enterprise-button enterprise-button-success hover:scale-105 active:scale-95 flex items-center space-x-2"
+                    aria-label="Download Excel report">
+                <i class="fas fa-file-excel" aria-hidden="true"></i>
+                <span>Download Excel</span>
+            </button>
+            <button x-show="(questionnaire?.status === 'sent' || questionnaire?.status === 'in_progress') && questionnaire?.deadline && questionnaire?.status !== 'completed'"
+                    @click="sendReminder(false)"
+                    :disabled="sendingReminder"
+                    class="enterprise-button enterprise-button-warning hover:scale-105 active:scale-95 flex items-center space-x-2 disabled:opacity-50"
+                    aria-label="Send reminder">
+                <i class="fas fa-bell" x-show="!sendingReminder" aria-hidden="true"></i>
+                <i class="fas fa-spinner fa-spin" x-show="sendingReminder" aria-hidden="true"></i>
+                <span>Send reminder</span>
             </button>
             <button x-show="questionnaire?.status === 'draft'" 
                     @click="sendQuestionnaire()"
-                    class="px-6 py-3 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] text-white font-semibold rounded-lg shadow-lg hover:from-[#00B8E6] hover:to-[#0055E6] transition-all duration-200 flex items-center">
-                <i class="fas fa-paper-plane mr-2"></i>
-                Send Questionnaire
+                    class="enterprise-button enterprise-button-primary hover:scale-105 active:scale-95 flex items-center space-x-2"
+                    aria-label="Send questionnaire">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                <span>Send Questionnaire</span>
             </button>
         </div>
     </div>
 
-    <!-- Questionnaire Info Card -->
-    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+    <!-- Enterprise Questionnaire Info Card -->
+    <div class="glass-card rounded-2xl shadow-enterprise-lg border border-gray-200/50 dark:border-slate-700/50 p-6 mb-6">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
                 <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Vendor</label>
@@ -136,9 +161,58 @@
         </div>
     </div>
 
+    <!-- Reassessment section -->
+    <div x-show="!loading && questionnaire?.assessment && ['approved','approved_with_controls'].includes(questionnaire?.assessment?.approval_status)"
+         class="glass-card rounded-2xl shadow-enterprise-lg border border-gray-200/50 dark:border-slate-700/50 p-6 mb-6">
+        <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center">
+            <i class="fas fa-calendar-alt text-[#00C8FF] mr-2"></i>
+            Reassessment
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+                <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Next reassessment date</label>
+                <p class="text-base text-slate-900 dark:text-slate-100" x-text="questionnaire?.assessment?.next_reassessment_date ? formatDateOnly(questionnaire.assessment.next_reassessment_date) : 'Not set'"></p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Interval</label>
+                <p class="text-base text-slate-900 dark:text-slate-100" x-text="questionnaire?.assessment?.reassessment_interval_months ? 'Every ' + questionnaire.assessment.reassessment_interval_months + ' months' : 'None'"></p>
+            </div>
+        </div>
+        <div class="mt-6 pt-4 border-t border-gray-200 dark:border-slate-700">
+            <p class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">Set or update schedule</p>
+            <div class="flex flex-wrap items-end gap-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Date (required)</label>
+                    <input type="date"
+                           x-model="scheduleDate"
+                           class="rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 px-3 py-2 text-sm focus:ring-2 focus:ring-[#00C8FF] focus:border-[#00C8FF]">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Interval</label>
+                    <select x-model="scheduleInterval"
+                            class="rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 px-3 py-2 text-sm focus:ring-2 focus:ring-[#00C8FF] focus:border-[#00C8FF]">
+                        <option value="">None</option>
+                        <option value="6">Every 6 months</option>
+                        <option value="12">Every 12 months</option>
+                        <option value="24">Every 24 months</option>
+                    </select>
+                </div>
+                <button @click="scheduleReassessment()"
+                        :disabled="schedulingReassessment || !scheduleDate"
+                        class="enterprise-button enterprise-button-primary disabled:opacity-50 hover:scale-105 active:scale-95 flex items-center space-x-2">
+                    <i class="fas fa-spinner fa-spin" x-show="schedulingReassessment" aria-hidden="true"></i>
+                    <i class="fas fa-calendar-check" x-show="!schedulingReassessment" aria-hidden="true"></i>
+                    <span x-text="questionnaire?.assessment?.next_reassessment_date ? 'Update schedule' : 'Schedule reassessment'"></span>
+                </button>
+            </div>
+            <p x-show="scheduleSuccessMessage" x-text="scheduleSuccessMessage" class="mt-3 text-sm text-emerald-600 dark:text-emerald-400"></p>
+            <p x-show="scheduleErrorMessage" x-text="scheduleErrorMessage" class="mt-3 text-sm text-red-600 dark:text-red-400"></p>
+        </div>
+    </div>
+
     <!-- Compliance Status Chart -->
     <div x-show="!loading && questionnaire && questions.length > 0 && hasResponses()" 
-         class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+         class="glass-card rounded-2xl shadow-enterprise-lg border border-gray-200/50 dark:border-slate-700/50 p-6 mb-6">
         <div class="flex items-center justify-between mb-4">
             <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100 flex items-center">
                 <i class="fas fa-chart-pie text-[#00C8FF] mr-2"></i>
@@ -168,9 +242,9 @@
     </div>
 
     <!-- Loading State -->
-    <div x-show="loading" class="text-center py-12">
-        <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-900 border-t-transparent"></div>
-        <p class="text-sm text-slate-600 dark:text-slate-400 mt-4">Loading questionnaire...</p>
+    <div x-show="loading" class="text-center py-16">
+        <div class="inline-block spinner spinner-lg text-primary-600 dark:text-primary-400"></div>
+        <p class="text-sm font-semibold text-slate-600 dark:text-slate-400 mt-5">Loading questionnaire...</p>
     </div>
 
     <!-- Questions List -->
@@ -291,6 +365,12 @@ function questionnaireDetail() {
         confirmationModalType: 'success',
         confirmationVendorName: '',
         confirmationErrorMessage: '',
+        sendingReminder: false,
+        scheduleDate: '',
+        scheduleInterval: '',
+        schedulingReassessment: false,
+        scheduleSuccessMessage: '',
+        scheduleErrorMessage: '',
 
         init() {
             // Explicitly ensure modal is hidden on initialization
@@ -321,7 +401,8 @@ function questionnaireDetail() {
                 if (response.ok) {
                     const data = await response.json();
                     this.questionnaire = data;
-                    
+                    if (data.assessment?.next_reassessment_date) this.scheduleDate = String(data.assessment.next_reassessment_date).slice(0, 10);
+                    if (data.assessment?.reassessment_interval_months != null) this.scheduleInterval = String(data.assessment.reassessment_interval_months);
                     // Load questions if available
                     if (data.questions) {
                         // Match responses to questions
@@ -452,10 +533,85 @@ function questionnaireDetail() {
             }
         },
 
+        async sendReminder(escalation) {
+            const vendorName = this.questionnaire?.vendor_name || 'the vendor';
+            if (!confirm(`Send reminder to ${vendorName}? This will email all vendor POCs.`)) return;
+            this.sendingReminder = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/questionnaires/${this.questionnaireId}/send_reminder/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ escalation: !!escalation })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok && data.success) {
+                    this.confirmationModalType = 'success';
+                    this.confirmationVendorName = vendorName;
+                    this.confirmationErrorMessage = '';
+                    this.showConfirmationModal = true;
+                } else {
+                    alert(data.error || 'Failed to send reminder.');
+                }
+            } catch (error) {
+                console.error('Error sending reminder:', error);
+                alert('An error occurred while sending the reminder.');
+            } finally {
+                this.sendingReminder = false;
+            }
+        },
+
         formatDate(dateString) {
             if (!dateString) return '';
             const date = new Date(dateString);
             return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+        },
+
+        formatDateOnly(dateString) {
+            if (!dateString) return '';
+            if (typeof dateString === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dateString)) return dateString.slice(0, 10);
+            const date = new Date(dateString);
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        },
+
+        async scheduleReassessment() {
+            const assessment = this.questionnaire?.assessment;
+            if (!assessment?.id || !this.scheduleDate) return;
+            this.schedulingReassessment = true;
+            this.scheduleSuccessMessage = '';
+            this.scheduleErrorMessage = '';
+            try {
+                const token = localStorage.getItem('access_token');
+                const body = { next_reassessment_date: this.scheduleDate };
+                if (this.scheduleInterval) body.reassessment_interval_months = parseInt(this.scheduleInterval, 10);
+                const response = await fetch(`/api/assessments/${assessment.id}/schedule_reassessment/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(body)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok) {
+                    this.scheduleSuccessMessage = 'Reassessment schedule updated.';
+                    await this.loadQuestionnaire();
+                    if (window.showToast) window.showToast('success', 'Schedule updated', 'Reassessment schedule has been updated.');
+                } else {
+                    this.scheduleErrorMessage = data.error || 'Failed to update schedule.';
+                }
+            } catch (error) {
+                console.error('Error scheduling reassessment:', error);
+                this.scheduleErrorMessage = 'An error occurred while updating the schedule.';
+            } finally {
+                this.schedulingReassessment = false;
+            }
         },
 
         isDeadlinePassed(deadlineString) {
@@ -678,48 +834,38 @@ function questionnaireDetail() {
             });
         },
 
-        async downloadReport() {
+        async downloadReport(format) {
             if (!this.questionnaireId) {
                 alert('Questionnaire ID not found');
                 return;
             }
-
-            // Check if questionnaire is completed, declined, or expired
             const isCompleted = this.questionnaire?.status === 'completed' && this.questionnaire?.completion_percentage >= 100;
             const isDeclined = this.questionnaire?.status === 'declined';
             const isExpired = this.getDisplayStatus() === 'expired';
-            
             if (!isCompleted && !isDeclined && !isExpired) {
                 alert('Report can only be downloaded for completed questionnaires (100% completion), declined questionnaires, or expired questionnaires.');
                 return;
             }
-
+            const isExcel = format === 'excel';
+            const endpoint = isExcel ? `download_report_excel` : `download_report`;
+            const defaultExt = isExcel ? '.xlsx' : '.pdf';
             try {
                 const token = localStorage.getItem('access_token');
                 if (!token) {
                     alert('Please log in to download the report');
                     return;
                 }
-
-                const response = await fetch(`/api/questionnaires/${this.questionnaireId}/download_report/`, {
+                const response = await fetch(`/api/questionnaires/${this.questionnaireId}/${endpoint}/`, {
                     method: 'GET',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                    }
+                    headers: { 'Authorization': `Bearer ${token}` }
                 });
-
                 if (response.ok) {
-                    // Get filename from Content-Disposition header or use default
                     const contentDisposition = response.headers.get('Content-Disposition');
-                    let filename = `questionnaire_report_${this.questionnaireId}.pdf`;
+                    let filename = `questionnaire_report_${this.questionnaireId}${defaultExt}`;
                     if (contentDisposition) {
                         const filenameMatch = contentDisposition.match(/filename="(.+)"/);
-                        if (filenameMatch) {
-                            filename = filenameMatch[1];
-                        }
+                        if (filenameMatch) filename = filenameMatch[1];
                     }
-
-                    // Create blob and download
                     const blob = await response.blob();
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
@@ -729,32 +875,19 @@ function questionnaireDetail() {
                     a.click();
                     window.URL.revokeObjectURL(url);
                     document.body.removeChild(a);
-
-                    // Show success message
-                    if (window.showToast) {
-                        window.showToast('success', 'Report Downloaded', 'Questionnaire report has been downloaded successfully');
-                    } else {
-                        alert('Report downloaded successfully!');
-                    }
+                    if (window.showToast) window.showToast('success', 'Report Downloaded', 'Report has been downloaded successfully');
+                    else alert('Report downloaded successfully!');
                 } else {
-                    const errorData = await response.json().catch(() => ({ error: 'Failed to download report' }));
+                    const errorData = await response.json().catch(() => ({}));
                     const errorMsg = errorData.error || errorData.detail || 'Failed to download report';
-                    
-                    if (window.showToast) {
-                        window.showToast('error', 'Download Failed', errorMsg);
-                    } else {
-                        alert(errorMsg);
-                    }
+                    if (window.showToast) window.showToast('error', 'Download Failed', errorMsg);
+                    else alert(errorMsg);
                 }
             } catch (error) {
                 console.error('Error downloading report:', error);
                 const errorMsg = 'An error occurred while downloading the report: ' + error.message;
-                
-                if (window.showToast) {
-                    window.showToast('error', 'Error', errorMsg);
-                } else {
-                    alert(errorMsg);
-                }
+                if (window.showToast) window.showToast('error', 'Error', errorMsg);
+                else alert(errorMsg);
             }
         },
 

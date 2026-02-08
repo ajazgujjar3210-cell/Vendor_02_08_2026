@@ -57,6 +57,7 @@
                         <option value="pending">Pending</option>
                         <option value="in_progress">In Progress</option>
                         <option value="completed">Completed</option>
+                        <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
                     </select>
                     <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
@@ -129,19 +130,19 @@
                                 <span class="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/50 px-3 py-1.5 rounded-lg" x-text="vendor.cyber_risk_vendor_id"></span>
                             </td>
                             <td class="px-6 py-5 whitespace-nowrap">
-                                <div class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="vendor.project_name"></div>
+                                <div class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="vendor.display_project_name || '-'"></div>
                                 <div class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1" x-text="vendor.project_category"></div>
                             </td>
                             <td class="px-6 py-5 whitespace-nowrap">
                                 <span class="px-3.5 py-1.5 rounded-full text-xs font-bold border-2 shadow-sm transition-all duration-300"
                                       :class="{
-                                          'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600': (vendor.questionnaire_status || vendor.status) === 'completed',
-                                          'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600': (vendor.questionnaire_status || vendor.status) === 'pending' || (vendor.questionnaire_status || vendor.status) === 'draft',
-                                          'bg-gradient-to-r from-blue-100 to-blue-50 dark:from-blue-900/40 dark:to-blue-800/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-600': (vendor.questionnaire_status || vendor.status) === 'in_progress' || (vendor.questionnaire_status || vendor.status) === 'sent',
-                                          'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-600': (vendor.questionnaire_status || vendor.status) === 'rejected' || (vendor.questionnaire_status || vendor.status) === 'declined' || (vendor.questionnaire_status || vendor.status) === 'expired',
-                                          'bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-900/40 dark:to-purple-800/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-600': (vendor.questionnaire_status || vendor.status) === 'sent'
+                                          'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600': getDisplayStatus(vendor) === 'approved' || getDisplayStatus(vendor) === 'approved_with_controls' || ((!vendor.approval_status || vendor.approval_status === 'pending') && (vendor.questionnaire_status || vendor.status) === 'completed'),
+                                          'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600': (!vendor.approval_status || vendor.approval_status === 'pending') && ((vendor.questionnaire_status || vendor.status) === 'pending' || (vendor.questionnaire_status || vendor.status) === 'draft'),
+                                          'bg-gradient-to-r from-blue-100 to-blue-50 dark:from-blue-900/40 dark:to-blue-800/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-600': (!vendor.approval_status || vendor.approval_status === 'pending') && ((vendor.questionnaire_status || vendor.status) === 'in_progress' || (vendor.questionnaire_status || vendor.status) === 'sent'),
+                                          'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-600': getDisplayStatus(vendor) === 'rejected' || ((!vendor.approval_status || vendor.approval_status === 'pending') && ((vendor.questionnaire_status || vendor.status) === 'rejected' || (vendor.questionnaire_status || vendor.status) === 'declined' || (vendor.questionnaire_status || vendor.status) === 'expired')),
+                                          'bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-900/40 dark:to-purple-800/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-600': (!vendor.approval_status || vendor.approval_status === 'pending') && (vendor.questionnaire_status || vendor.status) === 'sent'
                                       }"
-                                      x-text="vendor.questionnaire_status || vendor.status"></span>
+                                      x-text="getDisplayStatusLabel(vendor)"></span>
                             </td>
                             <td class="px-6 py-5 whitespace-nowrap">
                                 <span class="px-3.5 py-1.5 rounded-full text-xs font-bold shadow-sm transition-all duration-500"
@@ -177,10 +178,98 @@
                             </td>
                             <td class="px-6 py-5 whitespace-nowrap text-sm font-medium">
                                 <div class="flex items-center space-x-3">
+                                    <button x-show="vendor.can_approve_reject && (userRole === 'organization_admin' || userRole === 'super_admin')"
+                                            @click="approveVendor(vendor)"
+                                            :disabled="actionLoading === vendor.id"
+                                            class="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md disabled:opacity-50"
+                                            title="Approve">
+                                        <i class="fas fa-check text-sm" x-show="actionLoading !== vendor.id"></i>
+                                        <i class="fas fa-spinner fa-spin text-sm" x-show="actionLoading === vendor.id"></i>
+                                    </button>
+                                    <button x-show="vendor.can_approve_reject && (userRole === 'organization_admin' || userRole === 'super_admin')"
+                                            @click="openRejectModal(vendor)"
+                                            :disabled="actionLoading === vendor.id"
+                                            class="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md disabled:opacity-50"
+                                            title="Reject">
+                                        <i class="fas fa-times text-sm"></i>
+                                    </button>
                                     <button @click="viewVendor(vendor.id)" 
                                             class="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md">
                                         <i class="fas fa-eye text-sm"></i>
                                     </button>
+                                    <!-- Discovered Assets Dropdown -->
+                                    <div class="relative" x-data="{ 
+                                        assetsDropdownOpen: false, 
+                                        loadingAssets: false, 
+                                        discoveredAssets: [], 
+                                        assetCount: 0,
+                                        async loadAssets(vendorId) {
+                                            if (this.loadingAssets) return;
+                                            this.loadingAssets = true;
+                                            this.discoveredAssets = [];
+                                            this.assetCount = 0;
+                                            try {
+                                                const token = localStorage.getItem('access_token');
+                                                const response = await fetch(`/api/vendors/${vendorId}/discovered_assets/`, {
+                                                    headers: { 'Authorization': `Bearer ${token}` }
+                                                });
+                                                if (response.ok) {
+                                                    const data = await response.json();
+                                                    this.discoveredAssets = data.discovered_assets || [];
+                                                    this.assetCount = data.asset_count || 0;
+                                                }
+                                            } catch (error) {
+                                                console.error('Error loading discovered assets:', error);
+                                            } finally {
+                                                this.loadingAssets = false;
+                                            }
+                                        }
+                                    }" @click.outside="assetsDropdownOpen = false">
+                                        <button @click="if (!assetsDropdownOpen && !loadingAssets) { loadAssets(vendor.id); } assetsDropdownOpen = !assetsDropdownOpen"
+                                                class="w-9 h-9 rounded-lg bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md"
+                                                title="View Discovered Assets">
+                                            <i class="fas fa-search text-sm" x-show="!loadingAssets"></i>
+                                            <i class="fas fa-spinner fa-spin text-sm" x-show="loadingAssets"></i>
+                                        </button>
+                                        <!-- Dropdown Menu -->
+                                        <div x-show="assetsDropdownOpen"
+                                             x-transition:enter="transition ease-out duration-200"
+                                             x-transition:enter-start="opacity-0 scale-95"
+                                             x-transition:enter-end="opacity-100 scale-100"
+                                             x-transition:leave="transition ease-in duration-150"
+                                             x-transition:leave-start="opacity-100 scale-100"
+                                             x-transition:leave-end="opacity-0 scale-95"
+                                             class="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 z-50 max-h-96 overflow-hidden">
+                                            <div class="p-4 border-b border-gray-200 dark:border-slate-700 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/30 dark:to-indigo-900/30">
+                                                <div class="flex items-center justify-between">
+                                                    <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center">
+                                                        <i class="fas fa-search text-purple-500 mr-2"></i>
+                                                        Discovered Assets
+                                                    </h3>
+                                                    <button @click="assetsDropdownOpen = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                                                        <i class="fas fa-times text-xs"></i>
+                                                    </button>
+                                                </div>
+                                                <p class="text-xs text-slate-600 dark:text-slate-400 mt-1" x-text="assetCount > 0 ? assetCount + ' assets discovered' : 'No assets discovered yet'"></p>
+                                            </div>
+                                            <div class="max-h-64 overflow-y-auto p-2">
+                                                <div x-show="loadingAssets" class="p-8 text-center">
+                                                    <i class="fas fa-spinner fa-spin text-purple-500 text-xl mb-2"></i>
+                                                    <p class="text-xs text-slate-600 dark:text-slate-400">Loading assets...</p>
+                                                </div>
+                                                <div x-show="!loadingAssets && discoveredAssets.length === 0" class="p-8 text-center">
+                                                    <i class="fas fa-info-circle text-slate-400 text-xl mb-2"></i>
+                                                    <p class="text-xs text-slate-600 dark:text-slate-400">No assets discovered yet</p>
+                                                    <p class="text-xs text-slate-500 dark:text-slate-500 mt-1">Run an Asset Discovery scan to discover assets</p>
+                                                </div>
+                                                <template x-for="asset in discoveredAssets" :key="asset">
+                                                    <div class="p-2 mb-1 bg-slate-50 dark:bg-slate-700/50 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                                                        <div class="text-xs font-mono text-slate-700 dark:text-slate-300" x-text="asset"></div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <button x-show="userRole !== 'view_only'"
                                             @click="editVendor(vendor)" 
                                             class="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 hover:scale-110 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md">
@@ -333,53 +422,77 @@
                                class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
                     </div>
 
-                    <!-- Project Name (for Add mode) -->
-                    <div x-show="showAddModal">
-                        <label for="vendor-project-name" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                            Project Name <span x-show="isFieldRequired('project_name')" class="text-red-500">*</span>
+                    <!-- Projects (multi-select dropdown) -->
+                    <div class="md:col-span-2" x-data="{ projectsDropdownOpen: false }" @click.outside="projectsDropdownOpen = false">
+                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2 tracking-tight">
+                            Assign projects
                         </label>
-                        <input type="text" 
-                               id="vendor-project-name"
-                               name="project_name"
-                               x-model="vendorForm.project_name" 
-                               :required="isFieldRequired('project_name')"
-                               placeholder="e.g., Digital Transformation Project"
-                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
-                    </div>
-
-                    <!-- Projects List (for Edit mode) -->
-                    <div x-show="showEditModal" class="md:col-span-2">
-                        <div class="flex items-center justify-between mb-2">
-                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                Projects
-                            </label>
-                            <button type="button" @click="addNewProject()"
-                                    class="px-3 py-1.5 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 flex items-center">
-                                <i class="fas fa-plus mr-1"></i>
-                                Add Project
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Link this vendor to one or more projects</p>
+                        <div class="relative">
+                            <button type="button"
+                                    @click="projectsDropdownOpen = !projectsDropdownOpen"
+                                    class="w-full flex items-center justify-between gap-3 px-4 py-3.5 border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 dark:bg-slate-700/60 dark:text-slate-100 text-left transition-all duration-200 shadow-sm hover:border-slate-300 dark:hover:border-slate-500 hover:shadow">
+                                <span class="flex items-center gap-2 min-w-0 flex-1">
+                                    <i class="fas fa-folder-open text-slate-400 dark:text-slate-500 text-sm flex-shrink-0"></i>
+                                    <span class="text-sm truncate text-slate-500 dark:text-slate-400" x-show="!(vendorForm.project_ids && vendorForm.project_ids.length)">Choose projects...</span>
+                                    <span class="text-sm font-medium text-slate-800 dark:text-slate-100 truncate" x-show="vendorForm.project_ids && vendorForm.project_ids.length" x-text="(vendorForm.project_ids && vendorForm.project_ids.length) ? vendorForm.project_ids.length + ' project' + (vendorForm.project_ids.length !== 1 ? 's' : '') + ' selected' : ''"></span>
+                                </span>
+                                <span class="flex items-center gap-2 flex-shrink-0">
+                                    <span x-show="vendorForm.project_ids && vendorForm.project_ids.length" class="hidden sm:inline-flex items-center justify-center min-w-[1.5rem] h-6 px-2 rounded-md text-xs font-semibold bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300" x-text="vendorForm.project_ids.length"></span>
+                                    <i class="fas fa-chevron-down text-slate-400 dark:text-slate-500 text-xs transition-transform duration-200" :class="projectsDropdownOpen && 'rotate-180'"></i>
+                                </span>
                             </button>
-                        </div>
-                        <div class="space-y-2">
-                            <template x-for="(project, index) in vendorForm.projects" :key="index">
-                                <div class="flex items-center space-x-2 p-3 bg-gray-50 dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600">
-                                    <div class="flex-1">
-                                        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1" x-text="'Project ' + (index + 1)"></div>
-                                        <input type="text" 
-                                               :id="'vendor-project-' + index"
-                                               :name="'projects[' + index + ']'"
-                                               x-model="vendorForm.projects[index]"
-                                               :placeholder="'Enter project name ' + (index + 1)"
-                                               class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-800 dark:text-slate-100">
-                                    </div>
-                                    <button type="button" @click="removeProject(index)"
-                                            class="p-2 text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
-                                        <i class="fas fa-trash text-sm"></i>
-                                    </button>
+                            <div x-show="projectsDropdownOpen"
+                                 x-cloak
+                                 x-transition:enter="transition ease-out duration-150"
+                                 x-transition:enter-start="opacity-0 scale-95"
+                                 x-transition:enter-end="opacity-100 scale-100"
+                                 x-transition:leave="transition ease-in duration-100"
+                                 class="absolute z-20 mt-2 w-full rounded-xl bg-white dark:bg-slate-800 shadow-xl border border-gray-200 dark:border-slate-600 overflow-hidden">
+                                <div class="px-3 py-2.5 border-b border-gray-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80">
+                                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Select projects</p>
                                 </div>
-                            </template>
-                            <div x-show="vendorForm.projects.length === 0" class="text-center py-4 text-sm text-slate-500 dark:text-slate-400 border border-dashed border-gray-300 dark:border-slate-600 rounded-lg">
-                                No projects added. Click "Add Project" to add one.
+                                <div class="max-h-56 overflow-y-auto py-1.5">
+                                    <template x-for="proj in orgProjects" :key="proj.id">
+                                        <label class="flex items-center gap-3 cursor-pointer group mx-2 rounded-lg px-3 py-2.5 transition-colors"
+                                               :class="(vendorForm.project_ids || []).includes(proj.id) ? 'bg-blue-50 dark:bg-blue-900/20' : 'hover:bg-slate-50 dark:hover:bg-slate-700/50'">
+                                            <span class="relative flex items-center justify-center w-5 h-5 flex-shrink-0 rounded border-2 transition-colors"
+                                                  :class="(vendorForm.project_ids || []).includes(proj.id) ? 'border-blue-600 bg-blue-600' : 'border-slate-300 dark:border-slate-500 group-hover:border-slate-400'">
+                                                <input type="checkbox"
+                                                       :value="proj.id"
+                                                       x-model="vendorForm.project_ids"
+                                                       class="sr-only">
+                                                <i x-show="(vendorForm.project_ids || []).includes(proj.id)" class="fas fa-check text-white text-xs"></i>
+                                            </span>
+                                            <i class="fas fa-briefcase text-slate-400 dark:text-slate-500 text-sm w-4 flex-shrink-0"></i>
+                                            <span class="text-sm font-medium text-slate-800 dark:text-slate-100" x-text="proj.name"></span>
+                                        </label>
+                                    </template>
+                                    <div x-show="orgProjects.length === 0" class="px-4 py-6 text-center">
+                                        <i class="fas fa-inbox text-slate-300 dark:text-slate-600 text-2xl mb-2"></i>
+                                        <p class="text-sm text-slate-500 dark:text-slate-400">No projects yet</p>
+                                        <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Add a new project below</p>
+                                    </div>
+                                </div>
                             </div>
+                        </div>
+                        <div class="mt-4 pt-4 border-t border-gray-200 dark:border-slate-600">
+                            <p class="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wider">Add new project</p>
+                            <div class="flex gap-2">
+                                <input type="text"
+                                       x-model="newProjectName"
+                                       @keydown.enter.prevent="addNewProject()"
+                                       placeholder="Enter project name"
+                                       class="flex-1 px-4 py-2.5 text-sm border-2 border-gray-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400">
+                                <button type="button"
+                                        @click="addNewProject()"
+                                        :disabled="addingProject || !(newProjectName && newProjectName.trim())"
+                                        class="px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm">
+                                    <span x-show="!addingProject">Add</span>
+                                    <span x-show="addingProject"><i class="fas fa-spinner fa-spin"></i></span>
+                                </button>
+                            </div>
+                            <p x-show="addProjectError" class="mt-1.5 text-xs text-red-600 dark:text-red-400" x-text="addProjectError"></p>
                         </div>
                     </div>
 
@@ -422,13 +535,42 @@
                         <label for="vendor-country" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                             Country of Operation <span x-show="isFieldRequired('country_of_operation')" class="text-red-500">*</span>
                         </label>
-                        <input type="text" 
-                               id="vendor-country"
-                               name="country_of_operation"
-                               x-model="vendorForm.country_of_operation" 
-                               :required="isFieldRequired('country_of_operation')"
-                               placeholder="e.g., United States, Pakistan"
-                               class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                        <div class="relative" @click.outside="countryDropdownOpen = false">
+                            <input type="text" 
+                                   id="vendor-country"
+                                   name="country_of_operation"
+                                   x-model="countrySearch"
+                                   @focus="countryDropdownOpen = true"
+                                   @input="countryDropdownOpen = true; vendorForm.country_of_operation = countrySearch"
+                                   @keydown.escape.prevent="countryDropdownOpen = false"
+                                   placeholder="e.g., United States, Pakistan"
+                                   autocomplete="off"
+                                   role="combobox"
+                                   aria-autocomplete="list"
+                                   :aria-expanded="countryDropdownOpen"
+                                   aria-controls="vendor-country-list"
+                                   :required="isFieldRequired('country_of_operation')"
+                                   class="w-full pr-10 px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                            <button type="button"
+                                    class="absolute inset-y-0 right-2 px-2 text-slate-500 dark:text-slate-400"
+                                    @click="countryDropdownOpen = !countryDropdownOpen; if (countryDropdownOpen) { countrySearch = vendorForm.country_of_operation || countrySearch; }">
+                                <i class="fas fa-chevron-down text-xs"></i>
+                            </button>
+                            <div x-show="countryDropdownOpen" id="vendor-country-list" class="absolute z-10 mt-2 w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                                <template x-for="country in filteredCountries()" :key="country">
+                                    <button type="button"
+                                            class="w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center justify-between"
+                                            :class="{'bg-blue-50 dark:bg-slate-700': country === vendorForm.country_of_operation}"
+                                            @click="selectCountry(country)">
+                                        <span x-text="country"></span>
+                                        <i x-show="country === vendorForm.country_of_operation" class="fas fa-check text-blue-600 text-xs"></i>
+                                    </button>
+                                </template>
+                                <div x-show="filteredCountries().length === 0" class="px-4 py-2 text-sm text-slate-500 dark:text-slate-400">
+                                    No matching countries
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Industry Category -->
@@ -446,6 +588,7 @@
                             <option value="software_vendor">Software Vendor</option>
                             <option value="consulting">Consulting</option>
                             <option value="managed_services">Managed Services</option>
+                            <option value="mssp">MSSP (Managed Security Service Provider)</option>
                             <option value="other">Other</option>
                         </select>
                     </div>
@@ -463,6 +606,7 @@
                             <option value="">Select Type</option>
                             <option value="local">Local</option>
                             <option value="foreign">Foreign</option>
+                            <option value="joint_venture">Joint Venture</option>
                         </select>
                     </div>
 
@@ -638,13 +782,13 @@
                         <label class="block text-sm font-semibold text-slate-500 dark:text-slate-400 mb-2">Status</label>
                         <span class="px-3.5 py-1.5 rounded-full text-sm font-bold border-2 shadow-sm"
                               :class="{
-                                  'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'completed',
-                                  'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'pending' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'draft',
-                                  'bg-gradient-to-r from-blue-100 to-blue-50 dark:from-blue-900/40 dark:to-blue-800/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'in_progress' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'sent',
-                                  'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'rejected' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'declined' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'expired',
-                                  'bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-900/40 dark:to-purple-800/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-600': (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'sent'
+                                  'bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-900/40 dark:to-emerald-800/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600': getDisplayStatus(selectedVendor) === 'approved' || getDisplayStatus(selectedVendor) === 'approved_with_controls' || ((!selectedVendor?.approval_status || selectedVendor?.approval_status === 'pending') && (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'completed'),
+                                  'bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-900/40 dark:to-amber-800/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-600': (!selectedVendor?.approval_status || selectedVendor?.approval_status === 'pending') && ((selectedVendor?.questionnaire_status || selectedVendor?.status) === 'pending' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'draft'),
+                                  'bg-gradient-to-r from-blue-100 to-blue-50 dark:from-blue-900/40 dark:to-blue-800/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-600': (!selectedVendor?.approval_status || selectedVendor?.approval_status === 'pending') && ((selectedVendor?.questionnaire_status || selectedVendor?.status) === 'in_progress' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'sent'),
+                                  'bg-gradient-to-r from-red-100 to-red-50 dark:from-red-900/40 dark:to-red-800/40 text-red-700 dark:text-red-300 border-red-300 dark:border-red-600': getDisplayStatus(selectedVendor) === 'rejected' || ((!selectedVendor?.approval_status || selectedVendor?.approval_status === 'pending') && ((selectedVendor?.questionnaire_status || selectedVendor?.status) === 'rejected' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'declined' || (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'expired')),
+                                  'bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-900/40 dark:to-purple-800/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-600': (!selectedVendor?.approval_status || selectedVendor?.approval_status === 'pending') && (selectedVendor?.questionnaire_status || selectedVendor?.status) === 'sent'
                               }"
-                              x-text="selectedVendor?.questionnaire_status || selectedVendor?.status"></span>
+                              x-text="getDisplayStatusLabel(selectedVendor)"></span>
                     </div>
                     <div>
                         <label class="block text-sm font-semibold text-slate-500 dark:text-slate-400 mb-2">Risk Level</label>
@@ -670,6 +814,33 @@
             </div>
         </div>
     </div>
+
+    <!-- Reject Assessment Modal -->
+    <div x-show="showRejectModal"
+         x-cloak
+         class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+         @click.self="closeRejectModal()">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-gray-200 dark:border-slate-700">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">Reject Assessment</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-4" x-show="rejectModalVendor">
+                Rejection notes are required for <span class="font-semibold" x-text="rejectModalVendor?.company_name"></span>.
+            </p>
+            <textarea x-model="rejectNotes"
+                      placeholder="Enter rejection reason (required)..."
+                      rows="4"
+                      class="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-slate-100 focus:ring-2 focus:ring-red-500 focus:border-red-500 mb-4"></textarea>
+            <div class="flex justify-end gap-3">
+                <button @click="closeRejectModal()"
+                        class="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-600 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-500">Cancel</button>
+                <button @click="submitReject()"
+                        :disabled="!rejectNotes.trim() || actionLoading"
+                        class="px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-xl hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span x-show="!actionLoading">Reject</span>
+                    <span x-show="actionLoading"><i class="fas fa-spinner fa-spin mr-1"></i>Rejecting...</span>
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -689,6 +860,10 @@ function vendorsPage() {
         showAddModal: false,
         showEditModal: false,
         showViewModal: false,
+        showRejectModal: false,
+        rejectModalVendor: null,
+        rejectNotes: '',
+        actionLoading: null,
         showCustomCategory: false,
         selectedVendor: null,
         saving: false,
@@ -701,6 +876,7 @@ function vendorsPage() {
             contact_person_email: '',
             project_name: '',
             projects: [],
+            project_ids: [],
             project_category: '',
             custom_category: '',
             country_of_operation: '',
@@ -710,7 +886,56 @@ function vendorsPage() {
             assessment_deadline: '',
             pocs: []
         },
+        orgProjects: [],
+        newProjectName: '',
+        addProjectError: '',
+        addingProject: false,
         fieldRequirements: {},
+
+        countryDropdownOpen: false,
+        countrySearch: '',
+        countryOptions: [
+            'Afghanistan', 'Albania', 'Algeria', 'Andorra', 'Angola',
+            'Antigua and Barbuda', 'Argentina', 'Armenia', 'Australia', 'Austria',
+            'Azerbaijan', 'Bahamas', 'Bahrain', 'Bangladesh', 'Barbados',
+            'Belarus', 'Belgium', 'Belize', 'Benin', 'Bhutan',
+            'Bolivia', 'Bosnia and Herzegovina', 'Botswana', 'Brazil', 'Brunei',
+            'Bulgaria', 'Burkina Faso', 'Burundi', 'Cambodia', 'Cameroon',
+            'Canada', 'Cape Verde', 'Central African Republic', 'Chad', 'Chile',
+            'China', 'Colombia', 'Comoros', 'Congo (Congo-Brazzaville)',
+            'Costa Rica', 'Croatia', 'Cuba', 'Cyprus', 'Czechia (Czech Republic)',
+            'Denmark', 'Djibouti', 'Dominica', 'Dominican Republic', 'Ecuador',
+            'Egypt', 'El Salvador', 'Equatorial Guinea', 'Eritrea', 'Estonia',
+            'Eswatini (Swaziland)', 'Ethiopia', 'Fiji', 'Finland', 'France',
+            'Gabon', 'Gambia', 'Georgia', 'Germany', 'Ghana',
+            'Greece', 'Grenada', 'Guatemala', 'Guinea', 'Guinea-Bissau',
+            'Guyana', 'Haiti', 'Honduras', 'Hungary', 'Iceland',
+            'India', 'Indonesia', 'Iran', 'Iraq', 'Ireland',
+            'Israel', 'Italy', 'Jamaica', 'Japan', 'Jordan',
+            'Kazakhstan', 'Kenya', 'Kiribati', 'Kuwait', 'Kyrgyzstan',
+            'Laos', 'Latvia', 'Lebanon', 'Lesotho', 'Liberia',
+            'Libya', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Madagascar',
+            'Malawi', 'Malaysia', 'Maldives', 'Mali', 'Malta',
+            'Marshall Islands', 'Mauritania', 'Mauritius', 'Mexico', 'Micronesia',
+            'Moldova', 'Monaco', 'Mongolia', 'Montenegro', 'Morocco',
+            'Mozambique', 'Myanmar', 'Namibia', 'Nauru', 'Nepal',
+            'Netherlands', 'New Zealand', 'Nicaragua', 'Niger', 'Nigeria',
+            'North Korea', 'North Macedonia', 'Norway', 'Oman', 'Pakistan',
+            'Palau', 'Panama', 'Papua New Guinea', 'Paraguay', 'Peru',
+            'Philippines', 'Poland', 'Portugal', 'Qatar', 'Romania',
+            'Russia', 'Rwanda', 'Saint Kitts and Nevis', 'Saint Lucia',
+            'Saint Vincent and the Grenadines', 'Samoa', 'San Marino',
+            'Sao Tome and Principe', 'Saudi Arabia', 'Senegal', 'Serbia',
+            'Seychelles', 'Sierra Leone', 'Singapore', 'Slovakia', 'Slovenia',
+            'Solomon Islands', 'Somalia', 'South Africa', 'South Korea',
+            'South Sudan', 'Spain', 'Sri Lanka', 'Sudan', 'Suriname',
+            'Sweden', 'Switzerland', 'Syria', 'Taiwan', 'Tajikistan',
+            'Tanzania', 'Thailand', 'Timor-Leste', 'Togo', 'Tonga',
+            'Trinidad and Tobago', 'Tunisia', 'Turkey', 'Turkmenistan', 'Tuvalu',
+            'Uganda', 'Ukraine', 'United Arab Emirates', 'United Kingdom',
+            'United States', 'Uruguay', 'Uzbekistan', 'Vanuatu', 'Vatican City',
+            'Venezuela', 'Vietnam', 'Yemen', 'Zambia', 'Zimbabwe'
+        ],
 
         pollingInterval: null,
         userRole: '',
@@ -718,6 +943,7 @@ function vendorsPage() {
         async init() {
             await this.loadUserRole();
             await this.loadFieldRequirements();
+            await this.loadOrgProjects();
             await this.loadVendors();
             
             // Real-time polling for vendor updates (every 2 minutes)
@@ -779,7 +1005,7 @@ function vendorsPage() {
                 this.fieldRequirements = {
                     company_name: true, domain_name: true, company_website: true,
                     contact_person_name: true, contact_person_email: true,
-                    project_name: true, project_category: true, custom_category: false,
+                    project_category: true, custom_category: false,
                     country_of_operation: true, industry_category: true, ownership_type: true,
                     hosting_locations: false, assessment_deadline: false
                 };
@@ -788,6 +1014,68 @@ function vendorsPage() {
 
         isFieldRequired(fieldName) {
             return this.fieldRequirements[fieldName] === true;
+        },
+
+        filteredCountries() {
+            const query = (this.countrySearch || '').trim().toLowerCase();
+            if (!query) return this.countryOptions;
+            return this.countryOptions.filter(country => country.toLowerCase().startsWith(query));
+        },
+
+        selectCountry(country) {
+            this.vendorForm.country_of_operation = country;
+            this.countrySearch = country;
+            this.countryDropdownOpen = false;
+        },
+
+        async loadOrgProjects() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/vendors/project-names/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    this.orgProjects = data.projects || [];
+                }
+            } catch (error) {
+                console.error('Error loading org projects:', error);
+            }
+        },
+
+        async addNewProject() {
+            const name = (this.newProjectName || '').trim();
+            if (!name) {
+                this.addProjectError = 'Enter a project name.';
+                return;
+            }
+            this.addingProject = true;
+            this.addProjectError = '';
+            try {
+                const token = localStorage.getItem('access_token');
+                const res = await fetch('/api/assessments/projects/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ name: name })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    await this.loadOrgProjects();
+                    if (!this.vendorForm.project_ids) this.vendorForm.project_ids = [];
+                    this.vendorForm.project_ids.push(data.id);
+                    this.newProjectName = '';
+                } else {
+                    this.addProjectError = data.error || 'Failed to add project.';
+                }
+            } catch (error) {
+                this.addProjectError = 'An error occurred. Try again.';
+                console.error('Error adding project:', error);
+            } finally {
+                this.addingProject = false;
+            }
         },
 
         async loadVendors() {
@@ -910,22 +1198,8 @@ function vendorsPage() {
                 // Clean up form data before sending
                 const formData = { ...this.vendorForm };
                 
-                // Handle projects array
-                if (this.showEditModal) {
-                    // In edit mode, send projects array and filter out empty projects
-                    formData.projects = (formData.projects || []).filter(p => p && p.trim() !== '');
-                    // Also set project_name to first project for backward compatibility
-                    if (formData.projects.length > 0) {
-                        formData.project_name = formData.projects[0];
-                    }
-                } else {
-                    // In add mode, if project_name is provided, add it to projects array
-                    if (formData.project_name && formData.project_name.trim() !== '') {
-                        formData.projects = [formData.project_name];
-                    } else {
-                        formData.projects = [];
-                    }
-                }
+                // Send project_ids (M2M); backend accepts project_ids and optionally syncs project_name/projects
+                formData.project_ids = formData.project_ids || [];
                 
                 // Remove custom_category if project_category is not 'custom'
                 if (formData.project_category !== 'custom') {
@@ -1036,14 +1310,8 @@ function vendorsPage() {
 
         async editVendor(vendor) {
             this.selectedVendor = vendor;
-            // Initialize projects array - use projects if available, otherwise use project_name
-            let projects = [];
-            if (vendor.projects && Array.isArray(vendor.projects) && vendor.projects.length > 0) {
-                projects = [...vendor.projects];
-            } else if (vendor.project_name) {
-                // For backward compatibility, if projects is empty but project_name exists
-                projects = [vendor.project_name];
-            }
+            // Initialize project_ids from API (vendor.project_ids from projects_m2m)
+            const projectIds = (vendor.project_ids && Array.isArray(vendor.project_ids)) ? [...vendor.project_ids] : [];
             
             // Load POCs for this vendor
             let pocs = [];
@@ -1090,7 +1358,8 @@ function vendorsPage() {
                 contact_person_name: vendor.contact_person_name || '',
                 contact_person_email: vendor.contact_person_email || '',
                 project_name: vendor.project_name || '',
-                projects: projects,
+                projects: [],
+                project_ids: projectIds,
                 project_category: vendor.project_category || '',
                 custom_category: vendor.custom_category || '',
                 country_of_operation: vendor.country_of_operation || '',
@@ -1099,21 +1368,10 @@ function vendorsPage() {
                 hosting_locations: vendor.hosting_locations || '',
                 pocs: pocs
             };
+            this.countrySearch = vendor.country_of_operation || '';
+            this.countryDropdownOpen = false;
             this.showCustomCategory = vendor.project_category === 'custom';
             this.showEditModal = true;
-        },
-
-        addNewProject() {
-            if (!this.vendorForm.projects) {
-                this.vendorForm.projects = [];
-            }
-            this.vendorForm.projects.push('');
-        },
-
-        removeProject(index) {
-            if (this.vendorForm.projects && this.vendorForm.projects.length > index) {
-                this.vendorForm.projects.splice(index, 1);
-            }
         },
 
         addNewPOC() {
@@ -1331,6 +1589,8 @@ function vendorsPage() {
             this.showAddModal = false;
             this.showEditModal = false;
             this.formError = '';
+            this.newProjectName = '';
+            this.addProjectError = '';
             this.vendorForm = {
                 company_name: '',
                 domain_name: '',
@@ -1339,6 +1599,7 @@ function vendorsPage() {
                 contact_person_email: '',
                 project_name: '',
                 projects: [],
+                project_ids: [],
                 project_category: '',
                 custom_category: '',
                 country_of_operation: '',
@@ -1347,6 +1608,8 @@ function vendorsPage() {
                 hosting_locations: '',
                 pocs: []
             };
+            this.countryDropdownOpen = false;
+            this.countrySearch = '';
             this.showCustomCategory = false;
             this.selectedVendor = null;
         },
@@ -1364,7 +1627,6 @@ function vendorsPage() {
                 this.loadVendors();
             }
         },
-        
         
         handleRiskScoreUpdate(data) {
             // Update vendor in list if it exists
@@ -1396,6 +1658,98 @@ function vendorsPage() {
             
             // Otherwise show the risk level
             return vendor.risk_level || '-';
+        },
+
+        getDisplayStatus(vendor) {
+            if (!vendor) return '';
+            if (vendor.approval_status === 'approved' || vendor.approval_status === 'approved_with_controls' || vendor.approval_status === 'rejected') {
+                return vendor.approval_status;
+            }
+            return vendor.questionnaire_status || vendor.status || '';
+        },
+
+        getDisplayStatusLabel(vendor) {
+            if (!vendor) return '';
+            if (vendor.approval_status === 'approved' || vendor.approval_status === 'approved_with_controls') return 'Approved';
+            if (vendor.approval_status === 'rejected') return 'Rejected';
+            return vendor.questionnaire_status || vendor.status || '';
+        },
+
+        async approveVendor(vendor) {
+            if (!vendor?.latest_assessment_id) return;
+            if (!confirm(`Approve assessment for ${vendor.company_name}?`)) return;
+            this.actionLoading = vendor.id;
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/assessments/${vendor.latest_assessment_id}/approve/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ notes: '', with_controls: false })
+                });
+                if (response.ok) {
+                    await this.loadVendors();
+                    if (window.showToast) window.showToast('success', 'Approved', `Assessment for ${vendor.company_name} has been approved.`);
+                    else alert('Assessment approved.');
+                } else {
+                    const data = await response.json().catch(() => ({}));
+                    const msg = data.error || data.detail || 'Failed to approve.';
+                    if (window.showToast) window.showToast('error', 'Error', msg);
+                    else alert(msg);
+                }
+            } catch (e) {
+                if (window.showToast) window.showToast('error', 'Error', e.message || 'Request failed.');
+                else alert('Request failed.');
+            } finally {
+                this.actionLoading = null;
+            }
+        },
+
+        openRejectModal(vendor) {
+            this.rejectModalVendor = vendor;
+            this.rejectNotes = '';
+            this.showRejectModal = true;
+        },
+
+        closeRejectModal() {
+            this.showRejectModal = false;
+            this.rejectModalVendor = null;
+            this.rejectNotes = '';
+        },
+
+        async submitReject() {
+            const vendor = this.rejectModalVendor;
+            if (!vendor?.latest_assessment_id || !this.rejectNotes.trim()) return;
+            this.actionLoading = vendor.id;
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/assessments/${vendor.latest_assessment_id}/reject/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ notes: this.rejectNotes.trim() })
+                });
+                if (response.ok) {
+                    this.closeRejectModal();
+                    await this.loadVendors();
+                    if (window.showToast) window.showToast('success', 'Rejected', `Assessment for ${vendor.company_name} has been rejected.`);
+                    else alert('Assessment rejected.');
+                } else {
+                    const data = await response.json().catch(() => ({}));
+                    const msg = data.error || data.detail || 'Failed to reject.';
+                    if (window.showToast) window.showToast('error', 'Error', msg);
+                    else alert(msg);
+                }
+            } catch (e) {
+                if (window.showToast) window.showToast('error', 'Error', e.message || 'Request failed.');
+                else alert('Request failed.');
+            } finally {
+                this.actionLoading = null;
+            }
         },
         
         // Helper function to display risk score - show score if exists, dash only for first-time or expired

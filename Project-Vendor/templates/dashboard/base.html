@@ -151,7 +151,7 @@
                    class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200"
                    :class="currentPath.startsWith('/dashboard/questionnaires/') ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/50' : 'text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100'">
                     <i class="fas fa-clipboard-list w-5"></i>
-                    <span>Questionnaires</span>
+                    <span>Assessments</span>
                 </a>
                 <a href="/dashboard/scans/" 
                    @click="sidebarOpen = false"
@@ -165,14 +165,14 @@
                    class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200"
                    :class="currentPath.startsWith('/dashboard/setup-questionnaire/') ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/50' : 'text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100'">
                     <i class="fas fa-clipboard-question w-5"></i>
-                    <span>Setup Questionnaire</span>
+                    <span>Compliance Library</span>
                 </a>
                 <a href="/dashboard/templates/" 
                    @click="sidebarOpen = false"
                    class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200"
                    :class="currentPath.startsWith('/dashboard/templates/') ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/50' : 'text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100'">
                     <i class="fas fa-file-alt w-5"></i>
-                    <span>Templates</span>
+                    <span>Questionnaire</span>
                 </a>
                 <a x-show="userRole === 'organization_admin' || userRole === 'super_admin'"
                    href="/dashboard/users/" 
@@ -189,6 +189,14 @@
                    :class="currentPath.startsWith('/dashboard/vendor-settings/') ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/50' : 'text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100'">
                     <i class="fas fa-cog w-5"></i>
                     <span>Settings</span>
+                </a>
+                <a x-show="userRole === 'organization_admin' || userRole === 'super_admin'"
+                   href="/dashboard/audit-logs/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200"
+                   :class="currentPath.startsWith('/dashboard/audit-logs/') ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/50' : 'text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100'">
+                    <i class="fas fa-history w-5"></i>
+                    <span>Audit Logs</span>
                 </a>
             </div>
         </nav>
@@ -352,7 +360,7 @@
                                  @click.away="open = false"
                                  x-cloak
                                  class="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 py-2 z-50">
-                                <a href="/dashboard/settings/" @click="open = false" class="block px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700">
+                                <a :href="userRole === 'super_admin' ? '/super-admin/settings/' : '/dashboard/settings/'" @click="open = false" class="block px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700">
                                     <i class="fas fa-cog mr-2"></i>Settings
                                 </a>
                                 <hr class="my-2 border-gray-200 dark:border-slate-700">
@@ -429,6 +437,11 @@ function dashboard() {
             oldPassword: '',
             newPassword: '',
             confirmPassword: ''
+        },
+        passwordValidations: {
+            minLength: false,
+            hasCapital: false,
+            hasSpecial: false
         },
         passwordChangeError: '',
         passwordChangeSuccess: '',
@@ -537,8 +550,27 @@ function dashboard() {
             window.location.href = '/login/';
         },
         
+        userInfoCache: null,
+        userInfoCacheTime: null,
+        userInfoLoading: false,
+        userInfoLoadPromise: null,
+        
         async loadUserInfo() {
+            // Prevent multiple simultaneous calls
+            if (this.userInfoLoading && this.userInfoLoadPromise) {
+                return this.userInfoLoadPromise;
+            }
+            
+            // Check cache (5 second cache to prevent excessive calls)
+            const now = Date.now();
+            if (this.userInfoCache && this.userInfoCacheTime && (now - this.userInfoCacheTime) < 5000) {
+                this.userName = this.userInfoCache.username || 'User';
+                this.userRole = this.userInfoCache.role || '';
+                return;
+            }
+            
             try {
+                this.userInfoLoading = true;
                 const token = localStorage.getItem('access_token');
                 if (!token) {
                     window.location.href = '/login/';
@@ -547,14 +579,21 @@ function dashboard() {
                 
                 // Get current user info from token or API
                 // Check if user is super admin and redirect
-                const response = await fetch('/api/auth/users/me/', {
+                this.userInfoLoadPromise = fetch('/api/auth/users/me/', {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
                 });
                 
+                const response = await this.userInfoLoadPromise;
+                
                 if (response.ok) {
                     const user = await response.json();
+                    
+                    // Cache user info
+                    this.userInfoCache = user;
+                    this.userInfoCacheTime = Date.now();
+                    
                     this.userName = user.username || 'User';
                     this.userRole = user.role || '';
                     
@@ -567,10 +606,16 @@ function dashboard() {
                         window.location.href = '/dashboard/';
                     }
                 } else if (response.status === 401) {
+                    // Clear cache on auth error
+                    this.userInfoCache = null;
+                    this.userInfoCacheTime = null;
                     window.location.href = '/login/';
                 }
             } catch (error) {
                 console.error('Error loading user info:', error);
+            } finally {
+                this.userInfoLoading = false;
+                this.userInfoLoadPromise = null;
             }
         },
         
@@ -584,10 +629,13 @@ function dashboard() {
         getBreadcrumbTitle() {
             const path = this.currentPath;
             if (path === '/dashboard/') return 'Home';
+            if (path === '/super-admin/') return 'Super Admin Dashboard';
+            if (path.startsWith('/super-admin/settings/')) return 'Settings';
             if (path.startsWith('/dashboard/vendors/')) return 'Vendors';
-            if (path.startsWith('/dashboard/questionnaires/')) return 'Questionnaires';
+            if (path.startsWith('/dashboard/questionnaires/')) return 'Assessments';
             if (path.startsWith('/dashboard/scans/')) return 'Security Scans';
-            if (path.startsWith('/dashboard/templates/')) return 'Templates';
+            if (path.startsWith('/dashboard/setup-questionnaire/')) return 'Compliance Library';
+            if (path.startsWith('/dashboard/templates/')) return 'Questionnaire';
             if (path.startsWith('/dashboard/vendor-settings/') || path.startsWith('/dashboard/settings/')) return 'Settings';
             return 'Dashboard';
         },
@@ -712,6 +760,14 @@ function dashboard() {
         async loadUserProfile() {
             this.loadingProfile = true;
             try {
+                // Use cached user info if available and recent (within 10 seconds)
+                const now = Date.now();
+                if (this.userInfoCache && this.userInfoCacheTime && (now - this.userInfoCacheTime) < 10000) {
+                    this.userProfileData = this.userInfoCache;
+                    this.loadingProfile = false;
+                    return;
+                }
+                
                 const token = localStorage.getItem('access_token');
                 if (!token) {
                     window.location.href = '/login/';
@@ -727,7 +783,14 @@ function dashboard() {
                 if (response.ok) {
                     const userData = await response.json();
                     this.userProfileData = userData;
+                    
+                    // Update cache
+                    this.userInfoCache = userData;
+                    this.userInfoCacheTime = Date.now();
                 } else if (response.status === 401) {
+                    // Clear cache on auth error
+                    this.userInfoCache = null;
+                    this.userInfoCacheTime = null;
                     window.location.href = '/login/';
                 } else {
                     console.error('Error loading user profile:', response.statusText);
@@ -745,33 +808,51 @@ function dashboard() {
             }
         },
         
+        validatePassword() {
+            const password = this.passwordChange.newPassword;
+            this.passwordValidations.minLength = password.length >= 8;
+            this.passwordValidations.hasCapital = /[A-Z]/.test(password);
+            this.passwordValidations.hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(password);
+        },
+        
+        isPasswordValid() {
+            return this.passwordValidations.minLength && 
+                   this.passwordValidations.hasCapital && 
+                   this.passwordValidations.hasSpecial;
+        },
+        
         async changePassword() {
             this.passwordChangeError = '';
             this.passwordChangeSuccess = '';
             
-            // Validation
+            // Validate current password
             if (!this.passwordChange.oldPassword) {
                 this.passwordChangeError = 'Current password is required';
                 return;
             }
             
+            // Validate new password
             if (!this.passwordChange.newPassword) {
                 this.passwordChangeError = 'New password is required';
                 return;
             }
             
-            if (this.passwordChange.newPassword.length < 8) {
-                this.passwordChangeError = 'New password must be at least 8 characters long';
+            // Validate password requirements
+            this.validatePassword();
+            if (!this.isPasswordValid()) {
+                this.passwordChangeError = 'New password must meet all requirements: minimum 8 characters, at least one capital letter, and at least one special character';
                 return;
             }
             
+            // Validate password confirmation
             if (this.passwordChange.newPassword !== this.passwordChange.confirmPassword) {
                 this.passwordChangeError = 'New passwords do not match';
                 return;
             }
             
+            // Validate old and new passwords are different
             if (this.passwordChange.oldPassword === this.passwordChange.newPassword) {
-                this.passwordChangeError = 'New password must be different from current password';
+                this.passwordChangeError = 'New password must be different from your current password';
                 return;
             }
             
@@ -800,6 +881,11 @@ function dashboard() {
                         newPassword: '',
                         confirmPassword: ''
                     };
+                    this.passwordValidations = {
+                        minLength: false,
+                        hasCapital: false,
+                        hasSpecial: false
+                    };
                     
                     if (window.showToast) {
                         window.showToast('success', 'Success', 'Password changed successfully');
@@ -811,11 +897,20 @@ function dashboard() {
                         this.passwordChangeSuccess = '';
                     }, 2000);
                 } else {
-                    this.passwordChangeError = data.error || 'Failed to change password. Please try again.';
+                    // Handle validation errors from backend
+                    if (data.error) {
+                        this.passwordChangeError = data.error;
+                    } else if (data.new_password) {
+                        // Handle field-specific errors
+                        const errors = Array.isArray(data.new_password) ? data.new_password : [data.new_password];
+                        this.passwordChangeError = errors.join(' ');
+                    } else {
+                        this.passwordChangeError = 'Failed to change password. Please check all requirements and try again.';
+                    }
                 }
             } catch (error) {
                 console.error('Error changing password:', error);
-                this.passwordChangeError = 'An error occurred. Please try again.';
+                this.passwordChangeError = 'An error occurred while changing password. Please try again.';
             } finally {
                 this.changingPassword = false;
             }
@@ -1108,8 +1203,26 @@ function toastManager() {
                                            id="newPasswordModal"
                                            name="newPassword"
                                            x-model="passwordChange.newPassword"
+                                           @input="validatePassword()"
                                            class="w-full px-4 py-3 rounded-xl border-2 border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all"
                                            placeholder="Enter new password">
+                                    
+                                    <!-- Password Requirements -->
+                                    <div class="mt-3 space-y-1.5" x-show="passwordChange.newPassword">
+                                        <p class="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">Password Requirements:</p>
+                                        <div class="flex items-center text-xs" :class="passwordValidations.minLength ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
+                                            <i class="fas mr-2" :class="passwordValidations.minLength ? 'fa-check-circle' : 'fa-circle'"></i>
+                                            <span>Minimum 8 characters</span>
+                                        </div>
+                                        <div class="flex items-center text-xs" :class="passwordValidations.hasCapital ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
+                                            <i class="fas mr-2" :class="passwordValidations.hasCapital ? 'fa-check-circle' : 'fa-circle'"></i>
+                                            <span>At least one capital letter</span>
+                                        </div>
+                                        <div class="flex items-center text-xs" :class="passwordValidations.hasSpecial ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
+                                            <i class="fas mr-2" :class="passwordValidations.hasSpecial ? 'fa-check-circle' : 'fa-circle'"></i>
+                                            <span>At least one special character</span>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div>
                                     <label for="confirmPasswordModal" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
@@ -1136,7 +1249,7 @@ function toastManager() {
                                 </div>
                                 
                                 <button type="submit" 
-                                        :disabled="changingPassword"
+                                        :disabled="changingPassword || !isPasswordValid() || passwordChange.newPassword !== passwordChange.confirmPassword || !passwordChange.oldPassword"
                                         class="w-full px-6 py-3 text-sm font-bold text-white bg-gradient-to-r from-amber-500 to-orange-500 rounded-xl hover:from-amber-600 hover:to-orange-600 transition-all duration-200 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed">
                                     <i class="fas" :class="changingPassword ? 'fa-spinner fa-spin' : 'fa-save'"></i>
                                     <span x-text="changingPassword ? ' Changing Password...' : ' Update Password'"></span>

@@ -59,15 +59,42 @@ class QuestionnaireResponseSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at', 'updated_at', 'files', 'file_count']
 
 
+class QuestionnaireAssessmentSummarySerializer(serializers.Serializer):
+    """Read-only summary of linked assessment for questionnaire detail."""
+    id = serializers.IntegerField(read_only=True)
+    approval_status = serializers.CharField(read_only=True)
+    next_reassessment_date = serializers.DateField(read_only=True, allow_null=True)
+    reassessment_interval_months = serializers.IntegerField(read_only=True, allow_null=True)
+    project_name = serializers.CharField(read_only=True, allow_blank=True)
+
+
 class QuestionnaireSerializer(serializers.ModelSerializer):
     """Serializer for Questionnaire."""
     vendor_name = serializers.SerializerMethodField()
+    project_id = serializers.SerializerMethodField()
+    project_display_name = serializers.SerializerMethodField()
+    assessment = serializers.SerializerMethodField()
     questions = QuestionnaireQuestionSerializer(many=True, read_only=True)
     responses = QuestionnaireResponseSerializer(many=True, read_only=True)
     completion_percentage = serializers.IntegerField(read_only=True)
     questions_count = serializers.IntegerField(source='questions.count', read_only=True)
     responses_count = serializers.IntegerField(source='responses.count', read_only=True)
     deadline = serializers.DateTimeField(required=False, allow_null=True)
+    contact_email = serializers.EmailField(required=False, allow_null=True, allow_blank=True)
+    
+    def get_assessment(self, obj):
+        """Nested read-only assessment for questionnaire detail (id, approval_status, reassessment fields, project_name)."""
+        assessment = getattr(obj, 'assessment', None)
+        if assessment is None:
+            return None
+        project_name = obj.project.name if obj.project_id else (obj.project_name or '')
+        return {
+            'id': assessment.id,
+            'approval_status': assessment.approval_status,
+            'next_reassessment_date': assessment.next_reassessment_date,
+            'reassessment_interval_months': assessment.reassessment_interval_months,
+            'project_name': project_name,
+        }
     
     def get_vendor_name(self, obj):
         """Get vendor name from vendor or archived vendor info."""
@@ -77,13 +104,24 @@ class QuestionnaireSerializer(serializers.ModelSerializer):
             return obj.archived_vendor_info.get('company_name', 'Unknown Vendor')
         return 'Unknown Vendor'
     
+    def get_project_id(self, obj):
+        """Get project id when project FK is set."""
+        return obj.project_id if obj.project_id else None
+    
+    def get_project_display_name(self, obj):
+        """Display project name from project FK or project_name."""
+        if obj.project:
+            return obj.project.name
+        return obj.project_name or ''
+    
     class Meta:
         model = Questionnaire
         fields = [
-            'id', 'vendor', 'vendor_name', 'title', 'project_name', 'description',
-            'status', 'access_token', 'deadline', 'sent_at',
+            'id', 'vendor', 'vendor_name', 'title', 'project_id', 'project_display_name', 'project_name', 'description',
+            'assessment_type', 'assessment_scope',
+            'status', 'access_token', 'deadline', 'contact_email', 'sent_at',
             'completed_at', 'completion_percentage',
-            'questions', 'responses', 'questions_count', 'responses_count',
+            'assessment', 'questions', 'responses', 'questions_count', 'responses_count',
             'created_at', 'updated_at', 'is_archived', 'archived_vendor_info', 'archived_at'
         ]
         read_only_fields = [
@@ -111,9 +149,21 @@ class QuestionnaireCreateSerializer(serializers.Serializer):
     """Serializer for creating questionnaires."""
     vendor_id = serializers.IntegerField()
     title = serializers.CharField()
-    project_name = serializers.CharField()
+    project_id = serializers.IntegerField(required=False, allow_null=True)
+    project_name = serializers.CharField(required=False, allow_blank=True)
     description = serializers.CharField(required=False, allow_blank=True)
+    assessment_type = serializers.ChoiceField(
+        choices=Questionnaire.ASSESSMENT_TYPE_CHOICES,
+        required=False,
+        allow_blank=True
+    )
+    assessment_scope = serializers.ListField(
+        child=serializers.ChoiceField(choices=Questionnaire.ASSESSMENT_SCOPE_CHOICES),
+        required=False,
+        allow_empty=True
+    )
     deadline = serializers.DateTimeField(required=False, allow_null=True)
+    contact_email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
     template_ids = serializers.ListField(
         child=serializers.IntegerField(),
         min_length=1

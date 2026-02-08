@@ -108,6 +108,8 @@ class AITemplateGeneratorService:
             additional_context=additional_context
         )
         logger.info(f"📏 [AI Generation] Prompt length: {len(context)} characters")
+        logger.info(f"📝 [AI Generation] Prompt preview (first 500 chars): {context[:500]}...")
+        logger.info(f"📝 [AI Generation] Prompt preview (last 300 chars): ...{context[-300:]}")
         
         # Call Ollama
         # Call AI API based on provider
@@ -363,7 +365,7 @@ class AITemplateGeneratorService:
         domain_text = f"Domain: {domain}\n" if domain else ""
         control_text = f"Control: {control}\n" if control else ""
         
-        prompt = f"""Generate 7 vendor assessment questions as JSON.
+        prompt = f"""Generate 5 vendor assessment questions as JSON.
 
 Template: {template_name}
 Framework: {framework or 'Custom'}
@@ -373,7 +375,7 @@ Category: {category}
 Examples:
 {questions_text[:300]}  # Limit to 300 chars
 
-Generate 7 questions. Types: yes_no, yes_no_partial, evidence_based, file_upload. Weightages: 0.5, 1.0, 1.5, 2.0.
+Generate 5 questions. Types: yes_no, yes_no_partial, evidence_based, file_upload. Weightages: 0.5, 1.0, 1.5, 2.0.
 
 Return JSON only:
 {{
@@ -408,9 +410,13 @@ IMPORTANT: Return ONLY the JSON object, no additional text or markdown formattin
                 "options": {
                     "temperature": 0.7,
                     "top_p": 0.9,
-                    "num_predict": 800,  # Reduced to 800 for faster generation of 7 questions
+                    "num_predict": 800,  # Reduced to 800 for faster generation of 5 questions
                 }
             }
+            
+            logger.info(f"📤 [Ollama Local] Sending request to: {url}")
+            logger.info(f"📤 [Ollama Local] Model: {self.ollama_model}")
+            logger.info(f"📤 [Ollama Local] Prompt length: {len(prompt)} characters")
             
             response = requests.post(
                 url,
@@ -423,9 +429,12 @@ IMPORTANT: Return ONLY the JSON object, no additional text or markdown formattin
             
             # Extract the response text
             if 'response' in result:
-                logger.info(f"✅ [Ollama API] Call successful! Response length: {len(result['response'])} characters")
+                ai_response = result['response']
+                logger.info(f"✅ [Ollama API] Call successful! Response length: {len(ai_response)} characters")
                 logger.info(f"📊 [Ollama API] Total duration: {result.get('total_duration', 0) / 1e9:.2f}s, Eval duration: {result.get('eval_duration', 0) / 1e9:.2f}s")
-                return result['response']
+                logger.info(f"📥 [Ollama API] Response preview (first 500 chars): {ai_response[:500]}...")
+                logger.info(f"📥 [Ollama API] Response preview (last 300 chars): ...{ai_response[-300:]}")
+                return ai_response
             else:
                 raise ValueError("Invalid response format from Ollama")
                 
@@ -477,6 +486,8 @@ IMPORTANT: Return ONLY the JSON object, no additional text or markdown formattin
             }
             
             logger.info(f"📤 [Ollama Cloud] Sending request (model: {self.ollama_cloud_model})...")
+            logger.info(f"📤 [Ollama Cloud] Request URL: {self.ollama_cloud_api_url}")
+            logger.info(f"📤 [Ollama Cloud] Prompt length: {len(prompt)} characters")
             
             response = requests.post(
                 self.ollama_cloud_api_url,
@@ -493,6 +504,8 @@ IMPORTANT: Return ONLY the JSON object, no additional text or markdown formattin
                 content = result['message'].get('content', '')
                 if content:
                     logger.info(f"✅ [Ollama Cloud] Call successful! Response length: {len(content)} characters")
+                    logger.info(f"📥 [Ollama Cloud] Response preview (first 500 chars): {content[:500]}...")
+                    logger.info(f"📥 [Ollama Cloud] Response preview (last 300 chars): ...{content[-300:]}")
                     return content
             
             raise ValueError("Invalid response format from Ollama Cloud API")
@@ -591,22 +604,32 @@ IMPORTANT: Return ONLY the JSON object, no additional text or markdown formattin
     
     def _parse_ai_response(self, response_text: str) -> Dict[str, Any]:
         """Parse and validate AI response."""
+        logger.info(f"🔍 [Parse] Starting to parse response (length: {len(response_text)} chars)")
+        
         # Clean the response - remove markdown code blocks if present
         cleaned_response = response_text.strip()
+        logger.info(f"🔍 [Parse] After strip: {len(cleaned_response)} chars")
         
         # Remove markdown code blocks
         if cleaned_response.startswith("```json"):
             cleaned_response = cleaned_response[7:]
+            logger.info("🔍 [Parse] Removed ```json prefix")
         elif cleaned_response.startswith("```"):
             cleaned_response = cleaned_response[3:]
+            logger.info("🔍 [Parse] Removed ``` prefix")
         
         if cleaned_response.endswith("```"):
             cleaned_response = cleaned_response[:-3]
+            logger.info("🔍 [Parse] Removed ``` suffix")
         
         cleaned_response = cleaned_response.strip()
+        logger.info(f"🔍 [Parse] Final cleaned length: {len(cleaned_response)} chars")
+        logger.info(f"🔍 [Parse] First 200 chars of cleaned: {cleaned_response[:200]}...")
+        logger.info(f"🔍 [Parse] Last 200 chars of cleaned: ...{cleaned_response[-200:]}")
         
         try:
             data = json.loads(cleaned_response)
+            logger.info(f"✅ [Parse] Successfully parsed JSON")
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse AI response as JSON: {str(e)}")
             logger.error(f"Response text: {response_text[:500]}")

@@ -12,6 +12,7 @@ from security_scans.scanners.zap_scanner import ZAPScanner
 from security_scans.scanners.ssl_scanner import SSLScanner
 from security_scans.scanners.headers_scanner import HeadersScanner
 from security_scans.scanners.subdomain_scanner import SubdomainScanner
+from security_scans.scanners.asset_discovery_scanner import AssetDiscoveryScanner
 from security_scans.services.scan_service import ScanService
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,8 @@ def check_and_complete_scan(scan_id: int, scan_type: str, task_name: str, wait_t
         last_tasks = {
             'quick': 'headers_scan',      # Headers is last for quick scan
             'standard': 'subdomain_scan',  # Subdomain is last for standard scan
-            'deep': 'subdomain_scan'       # Subdomain is last for deep scan
+            'deep': 'subdomain_scan',      # Subdomain is last for deep scan
+            'asset_discovery': 'asset_discovery_scan'  # Asset discovery is last for asset discovery scan
         }
         
         expected_last_task = last_tasks.get(scan_type, 'headers_scan')
@@ -160,7 +162,7 @@ def create_progress_callback(scan_id: int, phase: str, base_percentage: int = 0,
 @shared_task(bind=True)
 def run_nmap_scan_task(self, scan_id: int, quick: bool = False, deep: bool = False):
     """
-    Run NMAP scan task with progress tracking.
+    Run network scan task with progress tracking.
     
     Args:
         scan_id: SecurityScan ID
@@ -184,11 +186,11 @@ def run_nmap_scan_task(self, scan_id: int, quick: bool = False, deep: bool = Fal
         # Create progress callback
         progress_callback = create_progress_callback(scan_id, 'nmap_scan', 0, 30)
         
-        # Update progress
+        # Update progress (90-99% for port/service phase; 100% only when full scan is completed)
         ScanService.update_progress(
-            scan_id, 5, 
-            'Initializing NMAP scanner', 
-            f'Starting NMAP scan for {target}',
+            scan_id, 90, 
+            'Initializing network scanner', 
+            f'Starting network scan for {target}',
             phase='nmap_scan',
             status='info'
         )
@@ -198,7 +200,7 @@ def run_nmap_scan_task(self, scan_id: int, quick: bool = False, deep: bool = Fal
         
         # Add findings
         ScanService.update_progress(
-            scan_id, 25, 
+            scan_id, 99, 
             'Processing scan results', 
             f'Found {len(findings)} potential issues',
             phase='nmap_scan',
@@ -207,10 +209,9 @@ def run_nmap_scan_task(self, scan_id: int, quick: bool = False, deep: bool = Fal
         
         for idx, finding_data in enumerate(findings):
             ScanService.add_finding(scan_id, finding_data)
-            # Update progress as findings are added
-            progress = 25 + int((idx + 1) / len(findings) * 5) if findings else 29
+            # Stay at 99% until full scan is completed (100% only in complete_scan)
             ScanService.update_progress(
-                scan_id, progress, 
+                scan_id, 99, 
                 'Adding findings', 
                 f'Added finding: {finding_data.get("title", "")}',
                 phase='nmap_scan',
@@ -218,23 +219,15 @@ def run_nmap_scan_task(self, scan_id: int, quick: bool = False, deep: bool = Fal
             )
         
         ScanService.update_progress(
-            scan_id, 30, 
-            'NMAP scan completed', 
-            f'NMAP scan completed with {len(findings)} findings',
+            scan_id, 99, 
+            'Network scan completed', 
+            f'Network scan completed with {len(findings)} findings',
             phase='nmap_scan',
             status='success'
         )
         logger.info(f"NMAP scan completed for scan {scan_id}")
-        
-        # For quick scans, check if we should complete (in case SSL/Headers finish first)
-        # But don't complete immediately - let other tasks finish first
-        try:
-            scan = SecurityScan.objects.get(id=scan_id)
-            if scan.scan_type == 'quick' and scan.status == 'running':
-                # Wait longer for SSL and Headers to finish
-                check_and_complete_scan(scan_id, 'quick', 'nmap_scan', wait_time=30)
-        except Exception as e:
-            logger.warning(f"Could not check completion from NMAP task: {str(e)}")
+        ScanService.mark_task_completed(scan_id, 'nmap_scan')
+        ScanService.try_complete_scan(scan_id)
     except Exception as e:
         logger.error(f"NMAP scan task failed for scan {scan_id}: {str(e)}")
         try:
@@ -242,7 +235,7 @@ def run_nmap_scan_task(self, scan_id: int, quick: bool = False, deep: bool = Fal
             scan = SecurityScan.objects.get(id=scan_id)
             ScanService.update_progress(
                 scan_id, 0,
-                'NMAP scan failed',
+                'Network scan failed',
                 f'Scan failed: {str(e)}',
                 phase='nmap_scan',
                 status='error'
@@ -281,8 +274,8 @@ def run_zap_scan_task(self, scan_id: int, deep: bool = False):
         # Pre-flight check: Ensure ZAP is running before starting scan
         ScanService.update_progress(
             scan_id, 30, 
-            'Checking ZAP availability', 
-            'Verifying ZAP is running and accessible...',
+            'Checking web scanner availability', 
+            'Verifying web application scanner is running and accessible...',
             phase='zap_scan',
             status='info'
         )
@@ -292,18 +285,13 @@ def run_zap_scan_task(self, scan_id: int, deep: bool = False):
             logger.warning(f"ZAP could not be started for scan {scan_id}. Skipping ZAP scan.")
             ScanService.update_progress(
                 scan_id, 30,
-                'ZAP scan skipped',
-                f'ZAP is not accessible. Scan will continue with other tools (NMAP, SSL, etc.).',
+                'Web application scan skipped',
+                'The web application scanner is not accessible. Scan will continue with other checks.',
                 phase='zap_scan',
                 status='warning'
             )
-            # Check if we should complete the scan (for standard/deep scans)
-            try:
-                scan = SecurityScan.objects.get(id=scan_id)
-                if scan.scan_type in ['standard', 'deep'] and scan.status == 'running':
-                    check_and_complete_scan(scan_id, scan.scan_type, 'zap_scan', wait_time=30)
-            except Exception:
-                pass
+            ScanService.mark_task_completed(scan_id, 'zap_scan')
+            ScanService.try_complete_scan(scan_id)
             return
         
         # Create progress callback
@@ -312,8 +300,8 @@ def run_zap_scan_task(self, scan_id: int, deep: bool = False):
         # Update progress
         ScanService.update_progress(
             scan_id, 30, 
-            'Initializing ZAP scanner', 
-            f'Starting ZAP scan for {target_url}',
+            'Initializing web application scanner', 
+            f'Starting web application scan for {target_url}',
             phase='zap_scan',
             status='info'
         )
@@ -344,21 +332,13 @@ def run_zap_scan_task(self, scan_id: int, deep: bool = False):
         
         ScanService.update_progress(
             scan_id, 60, 
-            'ZAP scan completed', 
-            f'ZAP scan completed with {len(findings)} vulnerabilities',
+            'Web application scan completed', 
+            f'Web application scan completed with {len(findings)} vulnerabilities',
             phase='zap_scan',
             status='success'
         )
-        
-        # For standard/deep scans, check if we should complete (in case other tasks finish first)
-        try:
-            scan = SecurityScan.objects.get(id=scan_id)
-            if scan.scan_type in ['standard', 'deep'] and scan.status == 'running':
-                # Wait longer for other tasks to finish
-                check_and_complete_scan(scan_id, scan.scan_type, 'zap_scan', wait_time=30)
-        except Exception as e:
-            logger.warning(f"Could not check completion from ZAP task: {str(e)}")
-        
+        ScanService.mark_task_completed(scan_id, 'zap_scan')
+        ScanService.try_complete_scan(scan_id)
         logger.info(f"ZAP scan completed for scan {scan_id}")
     except SecurityScan.DoesNotExist:
         logger.warning(f"Scan {scan_id} does not exist. ZAP task skipped.")
@@ -369,19 +349,13 @@ def run_zap_scan_task(self, scan_id: int, deep: bool = False):
         try:
             ScanService.update_progress(
                 scan_id, 30,
-                'ZAP scan skipped',
-                f'ZAP is not accessible. Scan will continue with other tools (NMAP, SSL, etc.).',
+                'Web application scan skipped',
+                'The web application scanner is not accessible. Scan will continue with other checks.',
                 phase='zap_scan',
                 status='warning'
             )
-            # Don't add any finding - ZAP should not be mentioned in reports if it fails
-            # Check if we should complete the scan (for standard/deep scans)
-            try:
-                scan = SecurityScan.objects.get(id=scan_id)
-                if scan.scan_type in ['standard', 'deep'] and scan.status == 'running':
-                    check_and_complete_scan(scan_id, scan.scan_type, 'zap_scan', wait_time=30)
-            except Exception:
-                pass
+            ScanService.mark_task_completed(scan_id, 'zap_scan')
+            ScanService.try_complete_scan(scan_id)
         except Exception:
             pass
         # Don't raise - let other scans continue
@@ -392,19 +366,13 @@ def run_zap_scan_task(self, scan_id: int, deep: bool = False):
         try:
             ScanService.update_progress(
                 scan_id, 30,
-                'ZAP scan skipped',
-                f'ZAP scan encountered an error. Scan will continue with other tools.',
+                'Web application scan skipped',
+                'The web application scan encountered an error. Scan will continue with other checks.',
                 phase='zap_scan',
                 status='warning'
             )
-            # Don't add any finding - ZAP should not be mentioned in reports if it fails
-            # Check if we should complete the scan (for standard/deep scans)
-            try:
-                scan = SecurityScan.objects.get(id=scan_id)
-                if scan.scan_type in ['standard', 'deep'] and scan.status == 'running':
-                    check_and_complete_scan(scan_id, scan.scan_type, 'zap_scan', wait_time=30)
-            except Exception:
-                pass
+            ScanService.mark_task_completed(scan_id, 'zap_scan')
+            ScanService.try_complete_scan(scan_id)
         except Exception:
             pass
         # Don't raise - let other scans continue
@@ -468,16 +436,8 @@ def run_ssl_scan_task(self, scan_id: int):
             phase='ssl_scan',
             status='success'
         )
-        
-        # Check if we should complete the scan (for both quick and standard scans)
-        try:
-            scan = SecurityScan.objects.get(id=scan_id)
-            if scan.status == 'running':
-                # Wait longer for other tasks to finish
-                check_and_complete_scan(scan_id, scan.scan_type, 'ssl_scan', wait_time=30)
-        except Exception as e:
-            logger.warning(f"Could not check completion from SSL task: {str(e)}")
-        
+        ScanService.mark_task_completed(scan_id, 'ssl_scan')
+        ScanService.try_complete_scan(scan_id)
         logger.info(f"SSL scan completed for scan {scan_id}")
     except Exception as e:
         logger.error(f"SSL scan task failed for scan {scan_id}: {str(e)}")
@@ -488,6 +448,8 @@ def run_ssl_scan_task(self, scan_id: int):
             phase='ssl_scan',
             status='error'
         )
+        ScanService.mark_task_completed(scan_id, 'ssl_scan')
+        ScanService.try_complete_scan(scan_id)
 
 
 @shared_task(bind=True)
@@ -543,16 +505,8 @@ def run_headers_scan_task(self, scan_id: int):
             phase='headers_scan',
             status='success'
         )
-        
-        # For quick scans, this might be the last task, so attempt completion
-        try:
-            scan = SecurityScan.objects.get(id=scan_id)
-            if scan.status == 'running':
-                # Wait longer to ensure all tasks are done
-                check_and_complete_scan(scan_id, scan.scan_type, 'headers_scan', wait_time=30)
-        except Exception as e:
-            logger.warning(f"Could not check completion from Headers task: {str(e)}")
-        
+        ScanService.mark_task_completed(scan_id, 'headers_scan')
+        ScanService.try_complete_scan(scan_id)
         logger.info(f"Headers scan completed for scan {scan_id}")
     except SecurityScan.DoesNotExist:
         logger.warning(f"Scan {scan_id} does not exist. Headers task skipped.")
@@ -567,6 +521,8 @@ def run_headers_scan_task(self, scan_id: int):
                 phase='headers_scan',
                 status='error'
             )
+            ScanService.mark_task_completed(scan_id, 'headers_scan')
+            ScanService.try_complete_scan(scan_id)
         except SecurityScan.DoesNotExist:
             logger.warning(f"Scan {scan_id} was deleted before error could be logged.")
 
@@ -629,16 +585,8 @@ def run_subdomain_scan_task(self, scan_id: int):
             phase='subdomain_scan',
             status='success'
         )
-        
-        # Attempt to complete scan (will only complete if still running)
-        try:
-            scan = SecurityScan.objects.get(id=scan_id)
-            if scan.status == 'running':
-                # Wait longer to ensure all tasks are done
-                check_and_complete_scan(scan_id, scan.scan_type, 'subdomain_scan', wait_time=30)
-        except Exception as e:
-            logger.warning(f"Could not check completion from Subdomain task: {str(e)}")
-        
+        ScanService.mark_task_completed(scan_id, 'subdomain_scan')
+        ScanService.try_complete_scan(scan_id)
         logger.info(f"Subdomain scan completed for scan {scan_id}")
     except SecurityScan.DoesNotExist:
         logger.warning(f"Scan {scan_id} does not exist. Subdomain task skipped.")
@@ -653,6 +601,93 @@ def run_subdomain_scan_task(self, scan_id: int):
                 phase='subdomain_scan',
                 status='error'
             )
+            ScanService.mark_task_completed(scan_id, 'subdomain_scan')
+            ScanService.try_complete_scan(scan_id)
+        except SecurityScan.DoesNotExist:
+            logger.warning(f"Scan {scan_id} was deleted before error could be logged.")
+
+
+@shared_task(bind=True)
+def run_asset_discovery_scan_task(self, scan_id: int):
+    """
+    Run asset discovery scan task.
+    
+    Args:
+        scan_id: SecurityScan ID
+    """
+    try:
+        scan = SecurityScan.objects.select_related('vendor').get(id=scan_id)
+    except SecurityScan.DoesNotExist:
+        logger.warning(f"Scan {scan_id} does not exist. Asset discovery task skipped.")
+        return
+    
+    try:
+        scanner = AssetDiscoveryScanner()
+        
+        # Get target domain from vendor
+        domain = scan.vendor.domain_name or scan.vendor.company_website
+        if not domain:
+            raise ValueError("Vendor must have domain_name or company_website")
+        
+        # Clean domain
+        domain = domain.replace('https://', '').replace('http://', '').split('/')[0].split(':')[0]
+        if domain.startswith('www.'):
+            domain = domain[4:]
+        
+        # Create progress callback
+        progress_callback = create_progress_callback(scan_id, 'asset_discovery_scan', 0, 100)
+        
+        # Update progress
+        ScanService.update_progress(
+            scan_id, 10, 
+            'Starting asset discovery', 
+            f'Discovering assets for {domain}',
+            phase='asset_discovery_scan',
+            status='info'
+        )
+        
+        # Run scan with scan_id for direct progress updates
+        findings = scanner.scan(domain, progress_callback=progress_callback, scan_id=scan_id)
+        
+        # Store discovered assets in metadata
+        discovered = scanner.get_discovered_assets()
+        if discovered:
+            from django.utils import timezone
+            ScanService.update_metadata(scan_id, {
+                'discovered_assets': discovered,
+                'asset_count': len(discovered),
+                'scan_timestamp': timezone.now().isoformat()
+            })
+        
+        # Add findings
+        for finding_data in findings:
+            ScanService.add_finding(scan_id, finding_data)
+        
+        ScanService.update_progress(
+            scan_id, 99, 
+            'Asset discovery completed', 
+            f'Found {len(discovered)} assets',
+            phase='asset_discovery_scan',
+            status='success'
+        )
+        ScanService.mark_task_completed(scan_id, 'asset_discovery_scan')
+        ScanService.try_complete_scan(scan_id)
+        logger.info(f"Asset discovery scan completed for scan {scan_id}")
+    except SecurityScan.DoesNotExist:
+        logger.warning(f"Scan {scan_id} does not exist. Asset discovery task skipped.")
+        return
+    except Exception as e:
+        logger.error(f"Asset discovery scan task failed for scan {scan_id}: {str(e)}")
+        try:
+            ScanService.update_progress(
+                scan_id, 50,
+                'Asset discovery failed',
+                f'Scan failed: {str(e)}',
+                phase='asset_discovery_scan',
+                status='error'
+            )
+            ScanService.mark_task_completed(scan_id, 'asset_discovery_scan')
+            ScanService.try_complete_scan(scan_id)
         except SecurityScan.DoesNotExist:
             logger.warning(f"Scan {scan_id} was deleted before error could be logged.")
 
@@ -664,7 +699,7 @@ def run_comprehensive_scan_task(self, scan_id: int, scan_type: str):
     
     Args:
         scan_id: SecurityScan ID
-        scan_type: Type of scan (quick/standard/deep)
+        scan_type: Type of scan (quick/standard/deep/asset_discovery)
     """
     try:
         scan = SecurityScan.objects.select_related('vendor').get(id=scan_id)
@@ -691,47 +726,63 @@ def run_comprehensive_scan_task(self, scan_id: int, scan_type: str):
             status='info'
         )
         
-        # Determine which scans to run based on scan type
+        # Determine which scans to run based on scan type and set expected_tasks so we only complete when ALL finish
         if scan_type == 'quick':
+            expected_tasks = ['nmap_scan', 'ssl_scan', 'headers_scan']
             ScanService.update_progress(
                 scan_id, 3,
                 'Queueing quick scan tasks',
-                'Queueing: NMAP quick scan, SSL analysis, and security headers check...',
+                'Queueing: Network quick scan, SSL analysis, and security headers check...',
                 phase='orchestration',
                 status='info'
             )
-            # Quick: Basic port scan + SSL + headers
+            ScanService.update_metadata(scan_id, {'expected_tasks': expected_tasks, 'tasks_completed': []})
             run_nmap_scan_task.delay(scan_id, quick=True)
             run_ssl_scan_task.delay(scan_id)
             run_headers_scan_task.delay(scan_id)
         elif scan_type == 'standard':
+            expected_tasks = ['nmap_scan', 'zap_scan', 'ssl_scan', 'headers_scan', 'subdomain_scan']
             ScanService.update_progress(
                 scan_id, 3,
                 'Queueing standard scan tasks',
-                'Queueing: NMAP full scan, ZAP scan, SSL analysis, security headers, and subdomain enumeration...',
+                'Queueing: Network full scan, web application scan, SSL analysis, security headers, and subdomain enumeration...',
                 phase='orchestration',
                 status='info'
             )
-            # Standard: Full port scan + ZAP + SSL + headers + subdomain
+            ScanService.update_metadata(scan_id, {'expected_tasks': expected_tasks, 'tasks_completed': []})
             run_nmap_scan_task.delay(scan_id, quick=False)
             run_zap_scan_task.delay(scan_id, deep=False)
             run_ssl_scan_task.delay(scan_id)
             run_headers_scan_task.delay(scan_id)
             run_subdomain_scan_task.delay(scan_id)
-        else:  # deep
+        elif scan_type == 'deep':
+            expected_tasks = ['nmap_scan', 'zap_scan', 'ssl_scan', 'headers_scan', 'subdomain_scan']
             ScanService.update_progress(
                 scan_id, 3,
                 'Queueing deep scan tasks',
-                'Queueing: NMAP deep scan (with OS detection), ZAP deep scan (with AJAX spider), SSL analysis, security headers, and comprehensive subdomain enumeration...',
+                'Queueing: Network deep scan (with OS detection), web application deep scan (with AJAX spider), SSL analysis, security headers, and comprehensive subdomain enumeration...',
                 phase='orchestration',
                 status='info'
             )
-            # Deep: Everything + OS detection + NSE scripts + AJAX spider
+            ScanService.update_metadata(scan_id, {'expected_tasks': expected_tasks, 'tasks_completed': []})
             run_nmap_scan_task.delay(scan_id, quick=False, deep=True)
             run_zap_scan_task.delay(scan_id, deep=True)
             run_ssl_scan_task.delay(scan_id)
             run_headers_scan_task.delay(scan_id)
             run_subdomain_scan_task.delay(scan_id)
+        elif scan_type == 'asset_discovery':
+            expected_tasks = ['asset_discovery_scan']
+            ScanService.update_progress(
+                scan_id, 3,
+                'Queueing asset discovery scan task',
+                'Queueing: Asset discovery scan...',
+                phase='orchestration',
+                status='info'
+            )
+            ScanService.update_metadata(scan_id, {'expected_tasks': expected_tasks, 'tasks_completed': []})
+            run_asset_discovery_scan_task.delay(scan_id)
+        else:
+            raise ValueError(f'Unknown scan type: {scan_type}')
         
         ScanService.update_progress(
             scan_id, 4,
@@ -746,7 +797,8 @@ def run_comprehensive_scan_task(self, scan_id: int, scan_type: str):
         expected_duration = {
             'quick': 5 * 60,    # 5 minutes for quick scan
             'standard': 25 * 60,  # 25 minutes for standard scan
-            'deep': 60 * 60      # 60 minutes for deep scan
+            'deep': 60 * 60,      # 60 minutes for deep scan
+            'asset_discovery': 10 * 60  # 10 minutes for asset discovery scan
         }
         
         # Schedule completion check with some buffer time

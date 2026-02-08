@@ -76,6 +76,50 @@ class AITemplateGeneratorView(APIView):
                     status=status.HTTP_503_SERVICE_UNAVAILABLE
                 )
             
+            # Check if there's already an active generation in progress for this organization
+            # Only check templates with active Celery tasks (not just status='generating')
+            from celery.result import AsyncResult
+            from django.utils import timezone
+            from datetime import timedelta
+            
+            ongoing_templates = QuestionTemplate.objects.filter(
+                organization=organization,
+                generation_status='generating',
+                generation_task_id__isnull=False
+            )
+            
+            active_generation = False
+            for template in ongoing_templates:
+                if template.generation_task_id:
+                    try:
+                        task_result = AsyncResult(template.generation_task_id)
+                        # Check if task is actually running (PENDING, PROGRESS, or STARTED states)
+                        if task_result.state in ['PENDING', 'PROGRESS', 'STARTED']:
+                            active_generation = True
+                            break
+                        # If task is in FAILURE or REVOKED state, mark template as failed
+                        elif task_result.state in ['FAILURE', 'REVOKED']:
+                            template.generation_status = 'failed'
+                            template.description = 'Generation task failed or was cancelled'
+                            template.save()
+                    except Exception:
+                        # If we can't check the task, check if template was created recently (within last 10 minutes)
+                        # If older than 10 minutes, assume it's stuck and allow new generation
+                        if template.created_at and (timezone.now() - template.created_at) < timedelta(minutes=10):
+                            active_generation = True
+                            break
+                        else:
+                            # Mark as failed if older than 10 minutes
+                            template.generation_status = 'failed'
+                            template.description = 'Generation timed out or task was lost'
+                            template.save()
+            
+            if active_generation:
+                return Response(
+                    {'error': 'A questionnaire generation is already in progress. Please wait for it to complete before starting a new one.'},
+                    status=status.HTTP_409_CONFLICT
+                )
+            
             # Create placeholder template immediately
             placeholder_template = QuestionTemplate.objects.create(
                 name=template_name,
@@ -106,6 +150,19 @@ class AITemplateGeneratorView(APIView):
             # Update placeholder with task ID
             placeholder_template.generation_task_id = task.id
             placeholder_template.save()
+            
+            # Log AI template generation
+            try:
+                from audit_logs.services.audit_service import AuditService
+                AuditService.log_action(
+                    action_type='template_generate_ai',
+                    user=user,
+                    request=request,
+                    obj=placeholder_template,
+                    description=f"{user.get_full_name()} initiated AI template generation: {template_name}"
+                )
+            except Exception:
+                pass  # Don't break AI generation if logging fails
             
             logger.info(
                 f"🚀 [AI Generation] Task started: '{template_name}' "

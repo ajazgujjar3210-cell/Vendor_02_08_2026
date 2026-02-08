@@ -88,12 +88,13 @@
 
             <div>
                 <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Scan Type</label>
-                <select x-model="filters.scan_type" 
+                    <select x-model="filters.scan_type" 
                         @change="currentPage = 1; loadScans()"
                         class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-700 dark:text-slate-100">
                     <option value="">All Types</option>
                     <option value="quick">Quick Scan</option>
                     <option value="standard">Standard Scan</option>
+                    <option value="asset_discovery">Asset Discovery Scan</option>
                 </select>
             </div>
 
@@ -179,6 +180,12 @@
                                             class="text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300">
                                     <i class="fas fa-eye"></i> Details
                                 </button>
+                                    <button x-show="scan.status === 'completed'" 
+                                            @click="sendEmailToVendor(scan.id)"
+                                            :disabled="sendingEmail"
+                                            class="text-purple-600 dark:text-purple-400 hover:text-purple-900 dark:hover:text-purple-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                                        <i class="fas" :class="sendingEmail ? 'fa-spinner fa-spin' : 'fa-envelope'"></i> Send Email
+                                    </button>
                                     <button x-show="(scan.status === 'running' || scan.status === 'queued') && userRole !== 'view_only'" 
                                         @click="stopScan(scan.id)"
                                             class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">
@@ -261,12 +268,28 @@
             <div x-show="selectedScan" class="p-6 space-y-6">
                 <!-- Action Buttons -->
                 <div class="flex justify-end space-x-3 pb-4 border-b border-gray-200 dark:border-slate-700">
-                    <!-- Download Report Button (for all users when scan is completed) -->
+                    <!-- Send Email Button -->
                     <button x-show="selectedScan?.status === 'completed'"
-                            @click="downloadReport(selectedScan.id)"
+                            @click="sendEmailToVendor(selectedScan.id)"
+                            :disabled="sendingEmail"
+                            class="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-lg font-medium transition-all duration-200 shadow-md shadow-purple-500/30 hover:shadow-purple-500/50 flex items-center disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i class="fas mr-2" :class="sendingEmail ? 'fa-spinner fa-spin' : 'fa-envelope'"></i>
+                        <span x-show="!sendingEmail">Send Email to Vendor</span>
+                        <span x-show="sendingEmail">Sending...</span>
+                    </button>
+                    <!-- Download Report PDF -->
+                    <button x-show="selectedScan?.status === 'completed'"
+                            @click="downloadReport(selectedScan.id, 'pdf')"
                             class="px-4 py-2 bg-gradient-to-r from-[#00C8FF] to-[#0066FF] hover:from-[#00B8E6] hover:to-[#0055E6] text-white rounded-lg font-medium transition-all duration-200 shadow-md shadow-[#00C8FF]/30 hover:shadow-[#00C8FF]/50 flex items-center">
-                        <i class="fas fa-download mr-2"></i>
-                        Download Report
+                        <i class="fas fa-file-pdf mr-2"></i>
+                        Download PDF
+                    </button>
+                    <!-- Download Report Excel -->
+                    <button x-show="selectedScan?.status === 'completed'"
+                            @click="downloadReport(selectedScan.id, 'excel')"
+                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-all duration-200 shadow-md flex items-center">
+                        <i class="fas fa-file-excel mr-2"></i>
+                        Download Excel
                     </button>
                     <!-- Delete Button (for admins only) -->
                     <button x-show="(userRole === 'organization_admin' || userRole === 'super_admin') && (selectedScan?.status === 'completed' || selectedScan?.status === 'failed')"
@@ -361,6 +384,21 @@
                             <div class="space-y-1 max-h-32 overflow-y-auto">
                                 <template x-for="subdomain in (selectedScan?.scan_metadata?.subdomains || [])" :key="subdomain">
                                     <div class="text-sm text-slate-600 dark:text-slate-400 font-mono" x-text="subdomain"></div>
+                                </template>
+                            </div>
+                        </div>
+                        
+                        <!-- Discovered Assets (for Asset Discovery scans) -->
+                        <div x-show="selectedScan?.scan_type === 'asset_discovery' && selectedScan?.scan_metadata?.discovered_assets && selectedScan.scan_metadata.discovered_assets.length > 0" 
+                             class="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4">
+                            <h4 class="font-semibold text-slate-900 dark:text-slate-100 mb-2 flex items-center">
+                                <i class="fas fa-search text-purple-500 mr-2"></i>
+                                Discovered Assets
+                                <span class="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400" x-text="'(' + (selectedScan?.scan_metadata?.asset_count || selectedScan?.scan_metadata?.discovered_assets?.length || 0) + ')'"></span>
+                            </h4>
+                            <div class="space-y-1 max-h-64 overflow-y-auto">
+                                <template x-for="asset in (selectedScan?.scan_metadata?.discovered_assets || [])" :key="asset">
+                                    <div class="text-sm text-slate-600 dark:text-slate-400 font-mono bg-white dark:bg-slate-800 px-2 py-1 rounded" x-text="asset"></div>
                                 </template>
                             </div>
                         </div>
@@ -606,6 +644,30 @@
                                 <i class="fas fa-check text-white text-xs"></i>
                             </div>
                         </label>
+
+                        <!-- Asset Discovery Scan Option -->
+                        <label class="group relative flex items-start p-5 border-2 rounded-xl cursor-pointer transition-all duration-200"
+                               :class="scanForm.scan_type === 'asset_discovery' 
+                                   ? 'border-[#00C8FF] bg-gradient-to-br from-[#00C8FF]/10 to-[#0066FF]/10 shadow-lg shadow-[#00C8FF]/20' 
+                                   : 'border-gray-300 dark:border-slate-600 hover:border-[#00C8FF]/50 hover:bg-gray-50 dark:hover:bg-slate-700/50'">
+                            <input type="radio" 
+                                   x-model="scanForm.scan_type" 
+                                   value="asset_discovery" 
+                                   class="mt-1 w-5 h-5 text-[#00C8FF] focus:ring-[#00C8FF] focus:ring-2">
+                            <div class="ml-4 flex-1">
+                                <div class="flex items-center space-x-2 mb-1">
+                                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center shadow-md">
+                                        <i class="fas fa-search text-white text-sm"></i>
+                                    </div>
+                                    <div class="font-semibold text-slate-900 dark:text-slate-100 text-lg">Asset Discovery Scan</div>
+                                </div>
+                                <div class="text-sm text-slate-600 dark:text-slate-400 font-medium">Discover subdomains and assests</div>
+                            </div>
+                            <div x-show="scanForm.scan_type === 'asset_discovery'" 
+                                 class="absolute top-3 right-3 w-6 h-6 rounded-full bg-[#00C8FF] flex items-center justify-center">
+                                <i class="fas fa-check text-white text-xs"></i>
+                            </div>
+                        </label>
                     </div>
                 </div>
 
@@ -689,7 +751,7 @@
                                 </template>
                                 <p>
                                     <span class="font-medium">Scan Type:</span> 
-                                    <span x-text="scanForm.scan_type === 'quick' ? 'Quick Scan' : 'Standard Scan'"></span>
+                                    <span x-text="scanForm.scan_type === 'quick' ? 'Quick Scan' : (scanForm.scan_type === 'standard' ? 'Standard Scan' : 'Asset Discovery Scan')"></span>
                                 </p>
                                 <p class="text-slate-500 dark:text-slate-500 mt-3">
                                     This will start a security scan that may take several minutes to complete.
@@ -811,6 +873,7 @@ function scansPage() {
         successMessage: '',
         saving: false,
         formError: '',
+        sendingEmail: false,
         vendors: [],
         filters: {
             status: '',
@@ -1038,6 +1101,15 @@ function scansPage() {
 
             try {
                 const token = localStorage.getItem('access_token');
+                if (!token) {
+                    this.formError = 'Authentication token not found. Please log in again.';
+                    this.saving = false;
+                    return;
+                }
+
+                // Debug: Log what we're sending
+                console.log('Initiating scan with data:', this.scanForm);
+                
                 const response = await fetch('/api/security/scans/initiate/', {
                     method: 'POST',
                     headers: {
@@ -1046,6 +1118,8 @@ function scansPage() {
                     },
                     body: JSON.stringify(this.scanForm)
                 });
+
+                console.log('Response status:', response.status, response.statusText);
 
                 if (response.ok) {
                     const data = await response.json();
@@ -1099,12 +1173,36 @@ function scansPage() {
                     // Force aggressive polling for the next 60 seconds to catch status changes
                     this.forceAggressivePolling(60000);
                 } else {
-                    const data = await response.json();
-                    this.formError = data.error || data.detail || 'Failed to initiate scan';
+                    // Try to get error message from response
+                    let errorMessage = 'Failed to initiate scan';
+                    try {
+                        const data = await response.json();
+                        errorMessage = data.error || data.detail || `HTTP ${response.status}: ${response.statusText}`;
+                        console.error('Scan initiation failed - Response data:', data);
+                    } catch (parseError) {
+                        // If response is not JSON, get text
+                        try {
+                            const text = await response.text();
+                            errorMessage = text || `HTTP ${response.status}: ${response.statusText}`;
+                            console.error('Scan initiation failed - Response text:', text);
+                        } catch (textError) {
+                            errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+                            console.error('Scan initiation failed - Could not parse response:', textError);
+                        }
+                    }
+                    this.formError = errorMessage;
+                    console.error('Full error details:', {
+                        status: response.status,
+                        statusText: response.statusText,
+                        url: response.url,
+                        headers: Object.fromEntries(response.headers.entries())
+                    });
                 }
             } catch (error) {
-                this.formError = 'An error occurred while initiating the scan';
-                console.error('Error initiating scan:', error);
+                const errorMsg = error.message || error.toString() || 'Unknown error';
+                this.formError = `An error occurred while initiating the scan: ${errorMsg}`;
+                console.error('Error initiating scan - Full error:', error);
+                console.error('Error stack:', error.stack);
             } finally {
                 this.saving = false;
             }
@@ -1256,6 +1354,7 @@ function scansPage() {
             // Remove scanner names and scan type mentions
             let filtered = message
                 .replace(/\bZAP\b/gi, '')
+                .replace(/\bsubfinder\b/gi, '')
                 .replace(/\bNMAP\b/gi, '')
                 .replace(/\bnmap\b/gi, '')
                 .replace(/\bzap\b/gi, '')
@@ -1390,33 +1489,27 @@ function scansPage() {
             this.selectedScan = null;
         },
 
-        async downloadReport(scanId) {
+        async downloadReport(scanId, format) {
+            const isExcel = format === 'excel';
+            const endpoint = isExcel ? 'download_report_excel' : 'download_report';
+            const defaultExt = isExcel ? '.xlsx' : '.pdf';
             try {
                 const token = localStorage.getItem('access_token');
                 if (!token) {
                     alert('Please log in to download the report');
                     return;
                 }
-
-                const response = await fetch(`/api/security/scans/${scanId}/download_report/`, {
+                const response = await fetch(`/api/security/scans/${scanId}/${endpoint}/`, {
                     method: 'GET',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                    }
+                    headers: { 'Authorization': `Bearer ${token}` }
                 });
-
                 if (response.ok) {
-                    // Get filename from Content-Disposition header or use default
                     const contentDisposition = response.headers.get('Content-Disposition');
-                    let filename = `security_scan_report_${scanId}.pdf`;
+                    let filename = `security_scan_report_${scanId}${defaultExt}`;
                     if (contentDisposition) {
                         const filenameMatch = contentDisposition.match(/filename="(.+)"/);
-                        if (filenameMatch) {
-                            filename = filenameMatch[1];
-                        }
+                        if (filenameMatch) filename = filenameMatch[1];
                     }
-
-                    // Create blob and download
                     const blob = await response.blob();
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
@@ -1426,20 +1519,14 @@ function scansPage() {
                     a.click();
                     window.URL.revokeObjectURL(url);
                     document.body.removeChild(a);
-
-                    // Show success message
                     if (window.showToast) {
                         window.showToast('success', 'Report Downloaded', 'Security scan report has been downloaded successfully');
                     }
                 } else {
-                    const errorData = await response.json().catch(() => ({ error: 'Failed to download report' }));
+                    const errorData = await response.json().catch(() => ({}));
                     const errorMsg = errorData.error || errorData.detail || 'Failed to download report';
-                    
-                    if (window.showToast) {
-                        window.showToast('error', 'Download Failed', errorMsg);
-                    } else {
-                        alert(errorMsg);
-                    }
+                    if (window.showToast) window.showToast('error', 'Download Failed', errorMsg);
+                    else alert(errorMsg);
                 }
             } catch (error) {
                 console.error('Error downloading report:', error);
@@ -1450,6 +1537,57 @@ function scansPage() {
                 } else {
                     alert(errorMsg);
                 }
+            }
+        },
+
+        async sendEmailToVendor(scanId) {
+            if (!confirm('Are you sure you want to send the scan results email to the vendor?')) {
+                return;
+            }
+
+            this.sendingEmail = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    alert('Please log in to send email');
+                    this.sendingEmail = false;
+                    return;
+                }
+
+                const response = await fetch(`/api/security/scans/${scanId}/send_email/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    if (window.showToast) {
+                        window.showToast('success', 'Email Sent', data.message || 'Email sent successfully to vendor');
+                    } else {
+                        alert(data.message || 'Email sent successfully to vendor');
+                    }
+                } else {
+                    const errorMsg = data.error || data.detail || 'Failed to send email';
+                    if (window.showToast) {
+                        window.showToast('error', 'Email Failed', errorMsg);
+                    } else {
+                        alert(errorMsg);
+                    }
+                }
+            } catch (error) {
+                console.error('Error sending email:', error);
+                const errorMsg = 'An error occurred while sending the email: ' + error.message;
+                if (window.showToast) {
+                    window.showToast('error', 'Error', errorMsg);
+                } else {
+                    alert(errorMsg);
+                }
+            } finally {
+                this.sendingEmail = false;
             }
         },
 

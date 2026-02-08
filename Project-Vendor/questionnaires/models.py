@@ -23,6 +23,21 @@ class Questionnaire(models.Model):
         ('declined', 'Declined'),
     ]
     
+    ASSESSMENT_TYPE_CHOICES = [
+        ('initial', 'Initial'),
+        ('periodic', 'Periodic'),
+        ('triggered_by_incident', 'Triggered by incident'),
+    ]
+    
+    ASSESSMENT_SCOPE_CHOICES = [
+        ('data_protection', 'Data Protection'),
+        ('cloud_security', 'Cloud Security'),
+        ('infrastructure_security', 'Infrastructure Security'),
+        ('application_security', 'Application Security'),
+        ('compliance', 'Compliance'),
+        ('other', 'Other'),
+    ]
+    
     vendor = models.ForeignKey(
         Vendor,
         on_delete=models.SET_NULL,
@@ -31,7 +46,16 @@ class Questionnaire(models.Model):
         related_name='questionnaires'
     )
     title = models.CharField(max_length=255)
+    project = models.ForeignKey(
+        'assessments.Project',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='questionnaires'
+    )
     project_name = models.CharField(max_length=255, blank=True, default='')
+    assessment_type = models.CharField(max_length=30, choices=ASSESSMENT_TYPE_CHOICES, blank=True, default='')
+    assessment_scope = models.JSONField(default=list, blank=True, help_text='List of scope codes e.g. ["data_protection", "cloud_security"]')
     description = models.TextField(blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
     access_token = models.CharField(max_length=100, unique=True, blank=True)
@@ -59,6 +83,11 @@ class Questionnaire(models.Model):
     
     # Templates used to create this questionnaire
     templates = models.ManyToManyField(QuestionTemplate, related_name='questionnaires')
+    contact_email = models.EmailField(
+        blank=True,
+        null=True,
+        help_text='Reply-to email for vendor questions'
+    )
     
     class Meta:
         ordering = ['-created_at']

@@ -40,12 +40,14 @@ class Vendor(models.Model):
         ('software_vendor', 'Software Vendor'),
         ('consulting', 'Consulting'),
         ('managed_services', 'Managed Services'),
+        ('mssp', 'MSSP (Managed Security Service Provider)'),
         ('other', 'Other'),
     ]
     
     OWNERSHIP_TYPE_CHOICES = [
         ('local', 'Local'),
         ('foreign', 'Foreign'),
+        ('joint_venture', 'Joint Venture'),
     ]
     
     organization = models.ForeignKey(
@@ -58,8 +60,14 @@ class Vendor(models.Model):
     company_website = models.URLField(blank=True)
     contact_person_name = models.CharField(max_length=255)
     contact_person_email = EncryptedCharField(max_length=255)
-    project_name = models.CharField(max_length=255)  # Keep for backward compatibility
+    project_name = models.CharField(max_length=255, blank=True, default='')  # Keep for backward compatibility; optional
     projects = models.JSONField(default=list, blank=True, help_text='List of project names assigned to this vendor')
+    projects_m2m = models.ManyToManyField(
+        'assessments.Project',
+        related_name='vendors',
+        blank=True,
+        help_text='Projects linked to this vendor'
+    )
     project_category = models.CharField(max_length=50, choices=PROJECT_CATEGORY_CHOICES, blank=True)
     custom_category = models.CharField(max_length=255, blank=True)
     country_of_operation = models.CharField(max_length=255)
@@ -125,14 +133,13 @@ class VendorPOC(models.Model):
 
 
 def get_default_field_requirements():
-    """Default field requirements - all required except optional fields."""
+    """Default field requirements - all required except optional fields. project_name omitted (always optional)."""
     return {
         'company_name': True,
         'domain_name': True,
         'company_website': True,
         'contact_person_name': True,
         'contact_person_email': True,
-        'project_name': True,
         'project_category': True,
         'custom_category': False,
         'country_of_operation': True,

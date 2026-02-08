@@ -38,4 +38,5 @@ django-cors-headers==4.3.1
 
 # Utilities
 python-decouple==3.8
+setuptools<81  # Pin to suppress pkg_resources deprecation warning from rest_framework_simplejwt
 

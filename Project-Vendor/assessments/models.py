@@ -4,9 +4,34 @@ Assessment models for assessment workflow.
 from django.db import models
 from django.utils import timezone
 
+from organizations.models import Organization
 from vendors.models import Vendor, VendorPOC
 from questionnaires.models import Questionnaire
 from users.models import User
+
+
+class Project(models.Model):
+    """Assessment project - links vendors and questionnaires to a named project."""
+    name = models.CharField(max_length=255)
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name='assessment_projects'
+    )
+    description = models.TextField(blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'name'], name='unique_project_name_per_org')
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.organization.name})"
 
 
 class Assessment(models.Model):
@@ -55,6 +80,8 @@ class Assessment(models.Model):
     approved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    next_reassessment_date = models.DateField(null=True, blank=True)
+    reassessment_interval_months = models.PositiveSmallIntegerField(null=True, blank=True)
     
     class Meta:
         ordering = ['-created_at']

@@ -1,0 +1,698 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Super Admin - CXOC - Vendor Assessment{% endblock %}
+
+{% block extra_head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+    body {
+        font-family: 'Inter', sans-serif;
+    }
+    
+    /* Sidebar Styles */
+    .sidebar-transition {
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .sidebar-overlay {
+        backdrop-filter: blur(4px);
+    }
+    
+    /* Enterprise Card Styles */
+    .enterprise-card {
+        background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+    
+    .dark .enterprise-card {
+        background: linear-gradient(135deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.1) 100%);
+        border: 1px solid rgba(255,255,255,0.05);
+    }
+    
+    /* Status Indicator */
+    .status-indicator {
+        position: relative;
+    }
+    
+    .status-indicator::before {
+        content: '';
+        position: absolute;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+        animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+        0%, 100% {
+            opacity: 1;
+        }
+        50% {
+            opacity: 0.5;
+        }
+    }
+    
+    /* Toast Notification Styles */
+    .toast-enter {
+        animation: slideInRight 0.3s ease-out;
+    }
+    
+    .toast-exit {
+        animation: slideOutRight 0.3s ease-in;
+    }
+    
+    @keyframes slideInRight {
+        from {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    
+    @keyframes slideOutRight {
+        from {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        to {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+    }
+    
+    /* Skeleton Loader */
+    .skeleton {
+        background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+        background-size: 200% 100%;
+        animation: loading 1.5s ease-in-out infinite;
+    }
+    
+    .dark .skeleton {
+        background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+        background-size: 200% 100%;
+    }
+    
+    @keyframes loading {
+        0% {
+            background-position: 200% 0;
+        }
+        100% {
+            background-position: -200% 0;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div x-data="superAdminLayout()" class="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/20 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 transition-colors duration-300 flex">
+    <!-- Sidebar Overlay (Mobile) -->
+    <div x-show="sidebarOpen" 
+         x-cloak
+         @click="sidebarOpen = false"
+         class="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden sidebar-overlay"></div>
+    
+    <!-- Enterprise Sidebar -->
+    <aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
+           class="fixed lg:sticky top-0 left-0 h-screen w-72 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 border-r border-slate-700/50 z-50 sidebar-transition flex flex-col shadow-2xl">
+        <!-- Logo Section -->
+        <div class="flex items-center justify-between h-20 px-6 border-b border-slate-700/50 bg-gradient-to-r from-blue-600/20 to-indigo-600/20 backdrop-blur-sm">
+            <div class="flex items-center space-x-3">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-500/50 ring-2 ring-blue-400/30">
+                    <i class="fas fa-shield-alt text-white text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-white">Super Admin</h1>
+                    <p class="text-xs text-slate-400 font-medium">CXOC Platform</p>
+                </div>
+            </div>
+            <button @click="sidebarOpen = false" class="lg:hidden p-2 rounded-lg text-slate-400 hover:bg-slate-700/50">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        
+        <!-- Quick Stats Section -->
+        <div class="px-4 py-4 border-b border-slate-700/50">
+            <div class="grid grid-cols-2 gap-2">
+                <div class="bg-gradient-to-br from-blue-600/20 to-blue-500/10 rounded-lg p-3 border border-blue-500/20">
+                    <p class="text-xs text-slate-400 mb-1">Organizations</p>
+                    <p class="text-lg font-bold text-slate-900 dark:text-white" x-text="quickStats.organizations || 0">0</p>
+                </div>
+                <div class="bg-gradient-to-br from-emerald-600/20 to-emerald-500/10 rounded-lg p-3 border border-emerald-500/20">
+                    <p class="text-xs text-slate-400 mb-1">Users</p>
+                    <p class="text-lg font-bold text-slate-900 dark:text-white" x-text="quickStats.users || 0">0</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Navigation Menu -->
+        <nav class="flex-1 px-4 py-6 overflow-y-auto">
+            <div class="space-y-1">
+                <a href="/super-admin/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group"
+                   :class="currentPath === '/super-admin/' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/50' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white'">
+                    <i class="fas fa-chart-line w-5 group-hover:scale-110 transition-transform"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="/super-admin/organizations/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group"
+                   :class="currentPath.startsWith('/super-admin/organizations/') ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/50' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white'">
+                    <i class="fas fa-building w-5 group-hover:scale-110 transition-transform"></i>
+                    <span>Organizations</span>
+                </a>
+                <a href="/super-admin/users/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group"
+                   :class="currentPath.startsWith('/super-admin/users/') ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/50' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white'">
+                    <i class="fas fa-users w-5 group-hover:scale-110 transition-transform"></i>
+                    <span>Users</span>
+                </a>
+                <a href="/super-admin/analytics/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group"
+                   :class="currentPath.startsWith('/super-admin/analytics/') ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/50' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white'">
+                    <i class="fas fa-chart-bar w-5 group-hover:scale-110 transition-transform"></i>
+                    <span>Analytics</span>
+                </a>
+                <a href="/super-admin/audit-logs/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group"
+                   :class="currentPath.startsWith('/super-admin/audit-logs/') ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/50' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white'">
+                    <i class="fas fa-history w-5 group-hover:scale-110 transition-transform"></i>
+                    <span>Audit Logs</span>
+                </a>
+                <a href="/super-admin/question-banks/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group"
+                   :class="currentPath.startsWith('/super-admin/question-banks/') ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/50' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white'">
+                    <i class="fas fa-database w-5 group-hover:scale-110 transition-transform"></i>
+                    <span>Question Banks</span>
+                </a>
+                <a href="/super-admin/settings/" 
+                   @click="sidebarOpen = false"
+                   class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group"
+                   :class="currentPath.startsWith('/super-admin/settings/') ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/50' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white'">
+                    <i class="fas fa-cog w-5 group-hover:scale-110 transition-transform"></i>
+                    <span>Settings</span>
+                </a>
+                <div class="pt-4 border-t border-slate-700/50">
+                    <a href="/admin/" 
+                       target="_blank"
+                       class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-white">
+                        <i class="fas fa-tools w-5 group-hover:scale-110 transition-transform"></i>
+                        <span>Django Admin</span>
+                        <i class="fas fa-external-link-alt ml-auto text-xs"></i>
+                    </a>
+                </div>
+            </div>
+        </nav>
+        
+        <!-- System Status Section -->
+        <div class="px-4 py-4 border-t border-slate-700/50">
+            <div class="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-lg p-3 border border-slate-700/50">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-slate-400 uppercase">System Status</span>
+                    <span class="status-indicator text-green-400 text-xs font-bold">●</span>
+                </div>
+                <p class="text-xs text-slate-300">All systems operational</p>
+            </div>
+        </div>
+        
+        <!-- User Profile Section -->
+        <div class="px-4 py-4 border-t border-slate-700/50 bg-gradient-to-r from-slate-800/50 to-slate-900/50">
+            <div class="flex items-center space-x-3 px-3 py-3 rounded-xl bg-slate-800/50 border border-slate-700/50">
+                <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center ring-2 ring-blue-400/30">
+                    <i class="fas fa-user text-white text-sm"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-semibold text-white truncate" x-text="userName || 'Super Admin'"></p>
+                    <p class="text-xs text-slate-400 truncate">Administrator</p>
+                </div>
+            </div>
+            <button @click="logout()" class="mt-3 w-full flex items-center justify-center space-x-2 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 rounded-xl transition-colors border border-red-500/20">
+                <i class="fas fa-sign-out-alt"></i>
+                <span>Logout</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <!-- Enterprise Header -->
+        <header class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg shadow-sm border-b border-gray-200/50 dark:border-slate-700/50 sticky top-0 z-30">
+            <div class="px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center h-16">
+                    <!-- Left: Menu Button & Breadcrumbs -->
+                    <div class="flex items-center space-x-4">
+                        <button @click="sidebarOpen = !sidebarOpen" class="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700">
+                            <i class="fas fa-bars text-xl"></i>
+                        </button>
+                        <!-- Breadcrumbs -->
+                        <nav class="hidden md:flex items-center space-x-2 text-sm">
+                            <a href="/super-admin/" class="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Super Admin</a>
+                            <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
+                            <span class="text-slate-900 dark:text-slate-100 font-medium" x-text="getBreadcrumbTitle()"></span>
+                        </nav>
+                    </div>
+                    
+                    <!-- Right: Actions -->
+                    <div class="flex items-center space-x-4">
+                        <!-- Notifications -->
+                        <div class="relative" x-data="{ showNotifications: false }">
+                            <button @click="showNotifications = !showNotifications" class="relative p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+                                <i class="fas fa-bell text-xl"></i>
+                                <span x-show="unreadCount > 0" class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                                <span x-show="unreadCount > 0" class="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-bold" x-text="unreadCount > 9 ? '9+' : unreadCount"></span>
+                            </button>
+                            
+                            <!-- Notifications Dropdown -->
+                            <div x-show="showNotifications" 
+                                 @click.away="showNotifications = false"
+                                 x-cloak
+                                 x-transition
+                                 class="absolute right-0 mt-2 w-96 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 z-50 max-h-[600px] flex flex-col">
+                                <div class="px-4 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
+                                    <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100">Notifications</h3>
+                                    <div class="flex items-center space-x-2">
+                                        <button @click="markAllAsRead()" 
+                                                x-show="unreadCount > 0"
+                                                class="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-medium">
+                                            Mark all read
+                                        </button>
+                                        <button @click="showNotifications = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div class="overflow-y-auto flex-1">
+                                    <template x-if="loadingNotifications">
+                                        <div class="p-8 text-center">
+                                            <i class="fas fa-spinner fa-spin text-2xl text-slate-400 mb-2"></i>
+                                            <p class="text-sm text-slate-500">Loading notifications...</p>
+                                        </div>
+                                    </template>
+                                    
+                                    <template x-if="!loadingNotifications && notifications.length === 0">
+                                        <div class="p-8 text-center">
+                                            <i class="fas fa-bell-slash text-3xl text-slate-400 mb-3"></i>
+                                            <p class="text-sm text-slate-500 dark:text-slate-400">No notifications</p>
+                                        </div>
+                                    </template>
+                                    
+                                    <template x-for="notification in notifications" :key="notification.id">
+                                        <div @click="markAsRead(notification.id)" 
+                                             :class="{
+                                                 'bg-blue-50 dark:bg-blue-900/20': !notification.is_read,
+                                                 'bg-white dark:bg-slate-800': notification.is_read
+                                             }"
+                                             class="px-4 py-3 border-b border-gray-100 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors">
+                                            <div class="flex items-start space-x-3">
+                                                <div class="flex-shrink-0 mt-1">
+                                                    <div :class="{
+                                                        'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400': notification.notification_type === 'assessment_completed',
+                                                        'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400': notification.notification_type === 'assessment_overdue' || notification.notification_type === 'scan_failed',
+                                                        'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400': notification.notification_type === 'scan_completed'
+                                                    }"
+                                                    class="w-10 h-10 rounded-lg flex items-center justify-center">
+                                                        <i :class="{
+                                                            'fa-check-circle': notification.notification_type === 'assessment_completed',
+                                                            'fa-exclamation-triangle': notification.notification_type === 'assessment_overdue' || notification.notification_type === 'scan_failed',
+                                                            'fa-shield-alt': notification.notification_type === 'scan_completed'
+                                                        }"
+                                                        class="fas text-lg"></i>
+                                                    </div>
+                                                </div>
+                                                
+                                                <div class="flex-1 min-w-0">
+                                                    <p class="text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="notification.title"></p>
+                                                    <p class="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2" x-text="notification.message"></p>
+                                                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-2" x-text="notification.time_ago"></p>
+                                                </div>
+                                                
+                                                <div x-show="!notification.is_read" class="flex-shrink-0 mt-1">
+                                                    <div class="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Dark Mode Toggle -->
+                        <button @click="toggleDarkMode()" 
+                                class="p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors w-10 h-10 flex items-center justify-center"
+                                title="Toggle Dark Mode">
+                            <i class="fas fa-moon text-xl"></i>
+                        </button>
+                        
+                        <!-- User Menu -->
+                        <div class="relative" x-data="{ open: false }">
+                            <button @click="open = !open" class="flex items-center space-x-2 px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center">
+                                    <i class="fas fa-user text-white text-xs"></i>
+                                </div>
+                                <span class="hidden md:block text-sm font-medium text-slate-900 dark:text-slate-100" x-text="userName || 'Super Admin'"></span>
+                                <i class="fas fa-chevron-down text-slate-400 text-xs"></i>
+                            </button>
+                            <div x-show="open" 
+                                 @click.away="open = false"
+                                 x-cloak
+                                 class="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 py-2 z-50">
+                                <a href="/super-admin/settings/" @click="open = false" class="block px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700">
+                                    <i class="fas fa-cog mr-2"></i>Settings
+                                </a>
+                                <hr class="my-2 border-gray-200 dark:border-slate-700">
+                                <button @click="open = false; logout()" class="w-full text-left px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20">
+                                    <i class="fas fa-sign-out-alt mr-2"></i>Logout
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-8 overflow-y-auto">
+            {% block super_admin_content %}{% endblock %}
+        </main>
+    </div>
+    
+    <!-- Toast Container -->
+    <div x-data="toastManager()" class="fixed top-20 right-4 z-50 space-y-2" style="max-width: 400px;">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div x-show="toast.visible"
+                 x-transition:enter="toast-enter"
+                 x-transition:leave="toast-exit"
+                 class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-200 dark:border-slate-700 p-4 flex items-start space-x-3"
+                 :class="{
+                     'border-l-4 border-l-green-500': toast.type === 'success',
+                     'border-l-4 border-l-red-500': toast.type === 'error',
+                     'border-l-4 border-l-blue-500': toast.type === 'info',
+                     'border-l-4 border-l-yellow-500': toast.type === 'warning'
+                 }">
+                <div class="flex-shrink-0">
+                    <i class="fas text-lg"
+                       :class="{
+                           'fa-check-circle text-green-500': toast.type === 'success',
+                           'fa-exclamation-circle text-red-500': toast.type === 'error',
+                           'fa-info-circle text-blue-500': toast.type === 'info',
+                           'fa-exclamation-triangle text-yellow-500': toast.type === 'warning'
+                       }"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-medium text-slate-900 dark:text-slate-100" x-text="toast.title"></p>
+                    <p class="text-sm text-slate-600 dark:text-slate-400" x-text="toast.message"></p>
+                </div>
+                <button @click="removeToast(toast.id)" class="flex-shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </template>
+    </div>
+</div>
+
+<script>
+function superAdminLayout() {
+    return {
+        userName: '',
+        userRole: '',
+        currentPath: window.location.pathname,
+        activeSection: '',
+        sidebarOpen: false,
+        showNotifications: false,
+        notifications: [],
+        unreadCount: 0,
+        loadingNotifications: false,
+        isDarkMode: false,
+        quickStats: {
+            organizations: 0,
+            users: 0
+        },
+        
+        init() {
+            this.isDarkMode = document.documentElement.classList.contains('dark');
+            this.loadUserInfo();
+            this.loadNotifications();
+            this.loadQuickStats();
+            
+            // Auto-refresh notifications every 30 seconds
+            setInterval(() => {
+                this.loadNotifications();
+            }, 30000);
+            
+            // Auto-refresh stats every 60 seconds
+            setInterval(() => {
+                this.loadQuickStats();
+            }, 60000);
+            
+            // Close sidebar on mobile when clicking outside
+            if (window.innerWidth < 1024) {
+                this.sidebarOpen = false;
+            }
+        },
+        
+        
+        async loadUserInfo() {
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    window.location.href = '/login/';
+                    return;
+                }
+                
+                const response = await fetch('/api/auth/users/me/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const user = await response.json();
+                    this.userName = user.username || 'Super Admin';
+                    this.userRole = user.role || '';
+                    
+                    // Redirect non-super admins away from super admin dashboard
+                    if (user.role !== 'super_admin' && window.location.pathname.startsWith('/super-admin')) {
+                        window.location.href = '/dashboard/';
+                    }
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                }
+            } catch (error) {
+                console.error('Error loading user info:', error);
+            }
+        },
+        
+        async loadQuickStats() {
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) return;
+                
+                // Load organizations count
+                const orgResponse = await fetch('/api/organizations/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (orgResponse.ok) {
+                    const orgData = await orgResponse.json();
+                    this.quickStats.organizations = orgData.count || orgData.length || 0;
+                }
+                
+                // Load users count
+                const usersResponse = await fetch('/api/auth/users/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (usersResponse.ok) {
+                    const usersData = await usersResponse.json();
+                    this.quickStats.users = usersData.count || usersData.length || 0;
+                }
+            } catch (error) {
+                console.error('Error loading quick stats:', error);
+            }
+        },
+        
+        toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+            this.isDarkMode = document.documentElement.classList.contains('dark');
+            localStorage.setItem('darkMode', this.isDarkMode);
+        },
+        
+        getBreadcrumbTitle() {
+            const path = this.currentPath;
+            if (path === '/super-admin/') return 'Dashboard';
+            if (path.startsWith('/super-admin/organizations/')) return 'Organizations';
+            if (path.startsWith('/super-admin/users/')) return 'Users';
+            if (path.startsWith('/super-admin/analytics/')) return 'Analytics';
+            if (path.startsWith('/super-admin/audit-logs/')) return 'Audit Logs';
+            if (path.startsWith('/super-admin/question-banks/')) return 'Question Banks';
+            if (path.startsWith('/super-admin/settings/')) return 'Settings';
+            return 'Super Admin';
+        },
+        
+        async logout() {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
+            window.location.href = '/login/';
+        },
+        
+        async loadNotifications() {
+            this.loadingNotifications = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                if (!token) {
+                    this.loadingNotifications = false;
+                    return;
+                }
+                
+                const response = await fetch('/api/dashboard/notifications/', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    this.notifications = data.notifications || [];
+                    this.unreadCount = data.unread_count || 0;
+                } else if (response.status === 401) {
+                    const refreshToken = localStorage.getItem('refresh_token');
+                    if (refreshToken) {
+                        try {
+                            const refreshResponse = await fetch('/api/auth/login/refresh/', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({ refresh: refreshToken })
+                            });
+                            
+                            if (refreshResponse.ok) {
+                                const refreshData = await refreshResponse.json();
+                                localStorage.setItem('access_token', refreshData.access);
+                                await this.loadNotifications();
+                                return;
+                            }
+                        } catch (refreshError) {
+                            console.error('Error refreshing token:', refreshError);
+                        }
+                    }
+                }
+            } catch (error) {
+                if (error.name !== 'TypeError' || !error.message.includes('Failed to fetch')) {
+                    console.error('Error loading notifications:', error);
+                }
+            } finally {
+                this.loadingNotifications = false;
+            }
+        },
+        
+        async markAsRead(notificationId) {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch(`/api/dashboard/notifications/${notificationId}/read/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const notification = this.notifications.find(n => n.id === notificationId);
+                    if (notification && !notification.is_read) {
+                        notification.is_read = true;
+                        this.unreadCount = Math.max(0, this.unreadCount - 1);
+                    }
+                }
+            } catch (error) {
+                console.error('Error marking notification as read:', error);
+            }
+        },
+        
+        async markAllAsRead() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/dashboard/notifications/read-all/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    this.notifications.forEach(n => {
+                        n.is_read = true;
+                    });
+                    this.unreadCount = 0;
+                }
+            } catch (error) {
+                console.error('Error marking all notifications as read:', error);
+            }
+        }
+    }
+}
+
+// Toast Notification Manager
+function toastManager() {
+    return {
+        toasts: [],
+        
+        init() {
+            window.showToast = (type, title, message, duration = 5000) => {
+                const toast = {
+                    id: Date.now(),
+                    type: type,
+                    title: title,
+                    message: message,
+                    visible: true
+                };
+                this.toasts.push(toast);
+                
+                if (duration > 0) {
+                    setTimeout(() => {
+                        this.removeToast(toast.id);
+                    }, duration);
+                }
+            };
+        },
+        
+        removeToast(id) {
+            const index = this.toasts.findIndex(t => t.id === id);
+            if (index > -1) {
+                this.toasts[index].visible = false;
+                setTimeout(() => {
+                    this.toasts.splice(index, 1);
+                }, 300);
+            }
+        }
+    }
+}
+</script>
+
+{% load static %}
+<script src="{% static 'js/session_manager.js' %}"></script>
+
+<style>
+[x-cloak] { display: none !important; }
+</style>
+{% endblock %}
+

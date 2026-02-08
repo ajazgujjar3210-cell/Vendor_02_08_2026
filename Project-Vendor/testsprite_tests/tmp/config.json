@@ -1,0 +1,19 @@
+{
+  "status": "commited",
+  "type": "backend",
+  "scope": "codebase",
+  "localEndpoint": "http://localhost:8000//",
+  "backendAuthType": "Bearer token",
+  "backendCredential": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzcwMzkyNjY0LCJpYXQiOjE3NzAzODkwNjQsImp0aSI6ImYyZWUzMDkyY2E3YzQ5YzBhNjVhYmJiMWVmZjQwYjg5IiwidXNlcl9pZCI6Mn0.4lq8VGeJKOobO0rDHJxnSho9BjJoKITuDvdevehAr4Q",
+  "executionArgs": {
+    "projectName": "Project-Vendor",
+    "projectPath": "A:\\Vendor-Assessment\\Project-Vendor",
+    "testIds": [],
+    "additionalInstruction": "All test files have been fixed with correct field names, enum values, and authentication tokens. Please use the updated test files.",
+    "envs": {
+      "API_KEY": "sk-user-5SyIOhzZEJlAFvxhKrxjOfBOGVMKFcD-lJXONjbflsA00nLDmy4TWhSSazMbqGpdKYLA-TcUDQEKtbb0wNn4kMxvEfXLyV244Rba6yduzEM6PFuiH0gsv8T97sJwnbXAT3M"
+    }
+  },
+  "serverPort": 13655,
+  "proxy": "http://18637830-06a5-46d0-9e34-33d843b7fbea:4P3Ghx67UF3HzOvgxcivfBx9NPcTtaS4@tun.testsprite.com:8080"
+}

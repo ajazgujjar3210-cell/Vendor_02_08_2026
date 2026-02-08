@@ -67,7 +67,8 @@ def send_deadline_reminders(self):
                             questionnaire_title=questionnaire.title,
                             access_token=questionnaire.access_token,
                             deadline=questionnaire.deadline.strftime('%Y-%m-%d %H:%M') if questionnaire.deadline else 'Not specified',
-                            days_remaining=3
+                            days_remaining=3,
+                            contact_email=questionnaire.contact_email
                         )
                         reminders_sent_count += 1
                         logger.info(f"Sent 3-day reminder to {poc.email} for questionnaire {questionnaire.id}")
@@ -106,7 +107,8 @@ def send_deadline_reminders(self):
                             questionnaire_title=questionnaire.title,
                             access_token=questionnaire.access_token,
                             deadline=questionnaire.deadline.strftime('%Y-%m-%d %H:%M') if questionnaire.deadline else 'Not specified',
-                            days_remaining=1
+                            days_remaining=1,
+                            contact_email=questionnaire.contact_email
                         )
                         reminders_sent_count += 1
                         logger.info(f"Sent 1-day reminder to {poc.email} for questionnaire {questionnaire.id}")

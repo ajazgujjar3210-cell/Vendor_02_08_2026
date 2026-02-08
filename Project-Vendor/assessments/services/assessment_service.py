@@ -59,6 +59,14 @@ class AssessmentService:
         # Calculate initial scores
         AssessmentService.calculate_scores(assessment.id)
         
+        # Invalidate dashboard cache for the organization
+        try:
+            from core.cache_utils import invalidate_dashboard_cache
+            if vendor.organization:
+                invalidate_dashboard_cache(organization_id=vendor.organization.id)
+        except Exception:
+            pass  # Don't break assessment creation if cache invalidation fails
+        
         return assessment
     
     @staticmethod
@@ -154,7 +162,7 @@ class AssessmentService:
             Updated Assessment instance
         """
         try:
-            assessment = Assessment.objects.select_related('vendor', 'questionnaire').get(id=assessment_id)
+            assessment = Assessment.objects.select_related('vendor', 'questionnaire', 'questionnaire__project').get(id=assessment_id)
         except Assessment.DoesNotExist:
             raise NotFoundError(f'Assessment with id {assessment_id} not found.')
         
@@ -174,15 +182,21 @@ class AssessmentService:
             logger = logging.getLogger(__name__)
             logger.warning(f"Could not create assessment completed notification: {str(e)}")
         
-        # Send notification email
+        # Send notification email (include project name)
         primary_poc = assessment.vendor.pocs.filter(is_primary=True, is_active=True).first()
+        project_name = None
+        if assessment.questionnaire.project:
+            project_name = assessment.questionnaire.project.name
+        elif getattr(assessment.questionnaire, 'project_name', None):
+            project_name = assessment.questionnaire.project_name or ''
         if primary_poc:
             EmailService.send_approval_notification(
                 vendor_email=primary_poc.email,
                 vendor_name=primary_poc.name,
                 assessment_title=assessment.questionnaire.title,
                 approved=True,
-                notes=notes
+                notes=notes,
+                project_name=project_name
             )
         
         return assessment
@@ -206,7 +220,7 @@ class AssessmentService:
             Updated Assessment instance
         """
         try:
-            assessment = Assessment.objects.select_related('vendor', 'questionnaire').get(id=assessment_id)
+            assessment = Assessment.objects.select_related('vendor', 'questionnaire', 'questionnaire__project').get(id=assessment_id)
         except Assessment.DoesNotExist:
             raise NotFoundError(f'Assessment with id {assessment_id} not found.')
         
@@ -225,17 +239,45 @@ class AssessmentService:
             logger = logging.getLogger(__name__)
             logger.warning(f"Could not create assessment completed notification: {str(e)}")
         
-        # Send notification email
+        # Send notification email (include project name)
         primary_poc = assessment.vendor.pocs.filter(is_primary=True, is_active=True).first()
+        project_name = None
+        if assessment.questionnaire.project:
+            project_name = assessment.questionnaire.project.name
+        elif getattr(assessment.questionnaire, 'project_name', None):
+            project_name = assessment.questionnaire.project_name or ''
         if primary_poc:
             EmailService.send_approval_notification(
                 vendor_email=primary_poc.email,
                 vendor_name=primary_poc.name,
                 assessment_title=assessment.questionnaire.title,
                 approved=False,
-                notes=notes
+                notes=notes,
+                project_name=project_name
             )
         
+        return assessment
+    
+    @staticmethod
+    @transaction.atomic
+    def schedule_reassessment(
+        assessment_id: int,
+        next_reassessment_date,
+        interval_months: int = None
+    ) -> Assessment:
+        """
+        Set next reassessment date for an approved assessment.
+        Only allowed when approval_status is approved or approved_with_controls.
+        """
+        try:
+            assessment = Assessment.objects.select_related('vendor', 'questionnaire').get(id=assessment_id)
+        except Assessment.DoesNotExist:
+            raise NotFoundError(f'Assessment with id {assessment_id} not found.')
+        if assessment.approval_status not in ('approved', 'approved_with_controls'):
+            raise ValidationError('Reassessment can only be scheduled for approved assessments.')
+        assessment.next_reassessment_date = next_reassessment_date
+        assessment.reassessment_interval_months = interval_months
+        assessment.save(update_fields=['next_reassessment_date', 'reassessment_interval_months', 'updated_at'])
         return assessment
     
     @staticmethod

@@ -1,0 +1,536 @@
+{% extends "super_admin/base.html" %}
+
+{% block title %}Audit Logs - Super Admin - CXOC - Vendor Assessment{% endblock %}
+
+{% block super_admin_content %}
+<div x-data="superAdminAuditLogs()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-center space-x-4">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/40">
+                <i class="fas fa-history text-white text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">Audit Logs</h1>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Review every organization and entity event from a single pane</p>
+            </div>
+        </div>
+        <div class="flex items-center space-x-3">
+            <button @click="refreshData()" class="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                <i class="fas fa-sync-alt mr-2" :class="loading ? 'fa-spin' : ''"></i>
+                Refresh
+            </button>
+            <button @click="exportLogs()" :disabled="exportLoading"
+                    class="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg shadow-lg hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed transition-all">
+                <i class="fas fa-download mr-2"></i>
+                <span x-show="!exportLoading">Export CSV</span>
+                <span x-show="exportLoading">Exporting...</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Organization</label>
+                <select x-model="filters.organization_id" @change="applyFilters()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    <option value="">All Organizations</option>
+                    <template x-for="org in organizations" :key="org.id">
+                        <option :value="org.id" x-text="org.name"></option>
+                    </template>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Action Type</label>
+                <select x-model="filters.action_type" @change="applyFilters()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    <option value="">All Actions</option>
+                    <template x-for="[value, label] in Object.entries(actionTypes)" :key="value">
+                        <option :value="value" x-text="label"></option>
+                    </template>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Time Period</label>
+                <select x-model="filters.days" @change="applyFilters()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    <option value="7">Last 7 days</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                    <option value="365">Last year</option>
+                    <option value="">All time</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Search</label>
+                <input type="text" x-model="filters.search" @input.debounce.400ms="applyFilters()"
+                       placeholder="Search user, description, IP..."
+                       class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-5">
+            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Total Logs</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.total_logs || 0">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-5">
+            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Today</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.today_logs || 0">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-5">
+            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">This Week</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.week_logs || 0">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-5">
+            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Unique Users</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.unique_users || 0">0</p>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
+            <div>
+                <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Activity Log</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Showing actions across all organizations</p>
+            </div>
+            <div class="text-xs text-slate-500 dark:text-slate-400" x-text="logs.length ? `${logs.length} records loaded` : ''"></div>
+        </div>
+
+        <div x-show="loading" class="p-12 text-center">
+            <i class="fas fa-spinner fa-spin text-4xl text-blue-500 mb-4"></i>
+            <p class="text-slate-600 dark:text-slate-400">Loading logs...</p>
+        </div>
+
+        <div x-show="!loading" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                <thead class="bg-gray-50 dark:bg-slate-900">
+                    <tr>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">When</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Organization</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">User</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Action</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Entity</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">IP</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Method</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider"></th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                    <template x-for="log in logs" :key="log.id">
+                        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm font-semibold text-slate-900 dark:text-white" x-text="formatDateTime(log.timestamp)"></div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400" x-text="formatTimeAgo(log.timestamp)"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm font-medium text-slate-900 dark:text-white" x-text="log.organization_name || 'Unassigned'"></div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400" x-text="log.organization ? `#${log.organization}` : ''"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="flex items-center space-x-3">
+                                    <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center text-xs font-bold">
+                                        <span x-text="getInitials(log.user_details?.full_name || 'System')"></span>
+                                    </div>
+                                    <div>
+                                        <div class="text-sm font-semibold text-slate-900 dark:text-white" x-text="log.user_details?.full_name || 'System'"></div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400" x-text="log.user_details?.email || ''"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full" :class="getActionBadgeClass(log.action_type)">
+                                    <i :class="getActionIcon(log.action_type)" class="mr-1"></i>
+                                    <span x-text="actionTypes[log.action_type] || log.action_type"></span>
+                                </span>
+                            </td>
+                            <td class="px-6 py-4">
+                                <div class="text-sm text-slate-900 dark:text-white" x-text="log.content_object_repr || log.action_description"></div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400" x-text="log.action_description"></div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="text-sm font-mono text-slate-700 dark:text-slate-300" x-text="log.ip_address || '-'"></span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="text-xs px-2 py-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200" x-text="log.request_method || '-'"></span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                <button @click="showDetails(log)" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+
+            <div x-show="!loading && logs.length === 0" class="p-12 text-center">
+                <i class="fas fa-inbox text-4xl text-slate-400 mb-4"></i>
+                <p class="text-slate-600 dark:text-slate-400">No audit logs found for the current filters.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Details Modal -->
+    <div x-show="showDetailsModal" x-cloak @click.self="showDetailsModal = false"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="sticky top-0 bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="text-xl font-bold text-slate-900 dark:text-white">Log Details</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400" x-text="selectedLog ? formatDateTime(selectedLog.timestamp) : ''"></p>
+                </div>
+                <button @click="showDetailsModal = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+
+            <div class="px-6 py-6 space-y-6">
+                <div class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Organization</p>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white" x-text="selectedLog?.organization_name || 'Unassigned'"></p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">User</p>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white" x-text="selectedLog?.user_details?.full_name || 'System'"></p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400" x-text="selectedLog?.user_details?.email || ''"></p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Action</p>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white" x-text="selectedLog ? (actionTypes[selectedLog.action_type] || selectedLog.action_type) : ''"></p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Entity</p>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white" x-text="selectedLog?.content_object_repr || 'N/A'"></p>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Description</p>
+                        <p class="text-sm text-slate-900 dark:text-white break-words" x-text="selectedLog?.action_description || 'N/A'"></p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Request</p>
+                        <p class="text-sm font-mono text-slate-900 dark:text-white" x-text="selectedLog?.request_method || '-'"></p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 break-all" x-text="selectedLog?.request_path || ''"></p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">IP Address</p>
+                        <p class="text-sm font-mono text-slate-900 dark:text-white" x-text="selectedLog?.ip_address || '-'"></p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Timestamp</p>
+                        <p class="text-sm text-slate-900 dark:text-white" x-text="selectedLog ? formatDateTime(selectedLog.timestamp) : ''"></p>
+                    </div>
+                </div>
+
+                <div x-show="selectedLog?.changes && Object.keys(selectedLog.changes).length" class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4">
+                    <p class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wide">Changes</p>
+                    <pre class="text-xs bg-white dark:bg-slate-800 p-3 rounded border border-slate-200 dark:border-slate-700 overflow-x-auto" x-text="JSON.stringify(selectedLog.changes, null, 2)"></pre>
+                </div>
+
+                <div x-show="selectedLog?.metadata && Object.keys(selectedLog.metadata).length" class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4">
+                    <p class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wide">Metadata</p>
+                    <pre class="text-xs bg-white dark:bg-slate-800 p-3 rounded border border-slate-200 dark:border-slate-700 overflow-x-auto" x-text="JSON.stringify(selectedLog.metadata, null, 2)"></pre>
+                </div>
+            </div>
+
+            <div class="sticky bottom-0 bg-gray-50 dark:bg-slate-900 border-t border-gray-200 dark:border-slate-700 px-6 py-4 flex justify-end">
+                <button @click="showDetailsModal = false" class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors font-semibold">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function superAdminAuditLogs() {
+    return {
+        logs: [],
+        organizations: [],
+        loading: false,
+        statsLoading: false,
+        exportLoading: false,
+        showDetailsModal: false,
+        selectedLog: null,
+        stats: {
+            total_logs: 0,
+            today_logs: 0,
+            week_logs: 0,
+            unique_users: 0
+        },
+        filters: {
+            action_type: '',
+            days: 30,
+            search: '',
+            organization_id: ''
+        },
+        actionTypes: {
+            login: 'Login',
+            logout: 'Logout',
+            login_failed: 'Login Failed',
+            password_reset: 'Password Reset',
+            password_change: 'Password Change',
+            mfa_enabled: 'MFA Enabled',
+            mfa_disabled: 'MFA Disabled',
+            vendor_create: 'Vendor Created',
+            vendor_update: 'Vendor Updated',
+            vendor_delete: 'Vendor Deleted',
+            vendor_view: 'Vendor Viewed',
+            vendor_risk_calculated: 'Vendor Risk Calculated',
+            poc_create: 'POC Created',
+            poc_update: 'POC Updated',
+            poc_delete: 'POC Deleted',
+            questionnaire_create: 'Questionnaire Created',
+            questionnaire_send: 'Questionnaire Sent',
+            questionnaire_update: 'Questionnaire Updated',
+            questionnaire_delete: 'Questionnaire Deleted',
+            questionnaire_view: 'Questionnaire Viewed',
+            questionnaire_response_submitted: 'Questionnaire Response Submitted',
+            questionnaire_consent_declined: 'Questionnaire Consent Declined',
+            scan_initiate: 'Scan Initiated',
+            scan_complete: 'Scan Completed',
+            scan_failed: 'Scan Failed',
+            scan_view: 'Scan Viewed',
+            scan_download: 'Scan Downloaded',
+            user_create: 'User Created',
+            user_update: 'User Updated',
+            user_delete: 'User Deleted',
+            user_invite: 'User Invited',
+            user_activate: 'User Activated',
+            user_deactivate: 'User Deactivated',
+            organization_create: 'Organization Created',
+            organization_update: 'Organization Updated',
+            organization_delete: 'Organization Deleted',
+            settings_update: 'Settings Updated',
+            template_create: 'Questionnaire Created',
+            template_update: 'Questionnaire Updated',
+            template_delete: 'Questionnaire Deleted',
+            template_generate_ai: 'AI Questionnaire Generated',
+            export: 'Data Exported',
+            import: 'Data Imported',
+            bulk_action: 'Bulk Action Performed'
+        },
+
+        async init() {
+            await Promise.all([
+                this.loadOrganizations(),
+                this.loadLogs(),
+                this.loadStats()
+            ]);
+        },
+
+        authHeaders() {
+            const token = localStorage.getItem('access_token');
+            return { 'Authorization': `Bearer ${token}` };
+        },
+
+        buildParams() {
+            const params = new URLSearchParams();
+            if (this.filters.action_type) params.append('action_type', this.filters.action_type);
+            if (this.filters.days) params.append('days', this.filters.days);
+            if (this.filters.search) params.append('search', this.filters.search);
+            if (this.filters.organization_id) params.append('organization_id', this.filters.organization_id);
+            return params.toString();
+        },
+
+        async applyFilters() {
+            await Promise.all([this.loadLogs(), this.loadStats()]);
+        },
+
+        async loadOrganizations() {
+            try {
+                const response = await fetch('/api/organizations/', { headers: this.authHeaders() });
+                if (response.ok) {
+                    const data = await response.json();
+                    this.organizations = data.results || data || [];
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                }
+            } catch (error) {
+                console.error('Error loading organizations', error);
+            }
+        },
+
+        async loadLogs() {
+            this.loading = true;
+            try {
+                const query = this.buildParams();
+                const response = await fetch(`/api/audit-logs/?${query}`, { headers: this.authHeaders() });
+                if (response.ok) {
+                    const data = await response.json();
+                    this.logs = Array.isArray(data) ? data : (data.results || data.logs || []);
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                } else if (response.status === 403) {
+                    this.logs = [];
+                    if (window.showToast) {
+                        window.showToast('error', 'Access denied', 'Only admins can view audit logs.');
+                    }
+                }
+            } catch (error) {
+                console.error('Error loading logs', error);
+                this.logs = [];
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async loadStats() {
+            this.statsLoading = true;
+            try {
+                const query = this.buildParams();
+                const response = await fetch(`/api/audit-logs/statistics/?${query}`, { headers: this.authHeaders() });
+                if (response.ok) {
+                    const data = await response.json();
+                    this.stats = {
+                        total_logs: data.total_logs || 0,
+                        today_logs: data.today_logs || 0,
+                        week_logs: data.week_logs || 0,
+                        unique_users: data.unique_users || 0
+                    };
+                }
+            } catch (error) {
+                console.error('Error loading stats', error);
+            } finally {
+                this.statsLoading = false;
+            }
+        },
+
+        refreshData() {
+            this.applyFilters();
+        },
+
+        formatDateTime(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        },
+
+        formatTimeAgo(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            const diffMs = Date.now() - date.getTime();
+            const diffMins = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMs / 3600000);
+            const diffDays = Math.floor(diffMs / 86400000);
+
+            if (diffMins < 1) return 'Just now';
+            if (diffMins < 60) return `${diffMins} minute${diffMins !== 1 ? 's' : ''} ago`;
+            if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+            if (diffDays < 7) return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
+            return date.toLocaleDateString();
+        },
+
+        getInitials(name) {
+            if (!name) return 'SA';
+            const parts = name.trim().split(' ');
+            if (parts.length >= 2) {
+                return (parts[0][0] + parts[1][0]).toUpperCase();
+            }
+            return name.substring(0, 2).toUpperCase();
+        },
+
+        getActionBadgeClass(actionType) {
+            const classes = {
+                login: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300',
+                logout: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
+                login_failed: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+                vendor_create: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
+                vendor_update: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+                vendor_delete: 'bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300',
+                questionnaire_send: 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300',
+                scan_initiate: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300',
+                user_create: 'bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-300',
+                organization_create: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
+                settings_update: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
+                export: 'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300',
+                import: 'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300',
+                bulk_action: 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-900/30 dark:text-fuchsia-300'
+            };
+            return classes[actionType] || 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200';
+        },
+
+        getActionIcon(actionType) {
+            const icons = {
+                login: 'fas fa-sign-in-alt',
+                logout: 'fas fa-sign-out-alt',
+                login_failed: 'fas fa-times-circle',
+                vendor_create: 'fas fa-plus-circle',
+                vendor_update: 'fas fa-edit',
+                vendor_delete: 'fas fa-trash',
+                vendor_view: 'fas fa-eye',
+                questionnaire_send: 'fas fa-paper-plane',
+                questionnaire_create: 'fas fa-file-alt',
+                questionnaire_response_submitted: 'fas fa-check-circle',
+                scan_initiate: 'fas fa-shield-alt',
+                scan_complete: 'fas fa-check',
+                scan_failed: 'fas fa-exclamation-triangle',
+                user_create: 'fas fa-user-plus',
+                user_update: 'fas fa-user-edit',
+                user_delete: 'fas fa-user-minus',
+                organization_create: 'fas fa-building',
+                organization_update: 'fas fa-tools',
+                settings_update: 'fas fa-cog',
+                export: 'fas fa-download',
+                import: 'fas fa-upload',
+                bulk_action: 'fas fa-layer-group'
+            };
+            return icons[actionType] || 'fas fa-circle';
+        },
+
+        showDetails(log) {
+            this.selectedLog = log;
+            this.showDetailsModal = true;
+        },
+
+        async exportLogs() {
+            this.exportLoading = true;
+            try {
+                const query = this.buildParams();
+                const response = await fetch(`/api/audit-logs/export/?${query}`, { headers: this.authHeaders() });
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `audit-logs-${new Date().toISOString().split('T')[0]}.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                } else if (window.showToast) {
+                    window.showToast('error', 'Export failed', 'Unable to export audit logs right now.');
+                }
+            } catch (error) {
+                console.error('Error exporting logs', error);
+                if (window.showToast) {
+                    window.showToast('error', 'Export failed', 'Unable to export audit logs right now.');
+                }
+            } finally {
+                this.exportLoading = false;
+            }
+        }
+    };
+}
+</script>
+{% endblock %}
+
+

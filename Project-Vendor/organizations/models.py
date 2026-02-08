@@ -30,6 +30,7 @@ class Organization(models.Model):
     )
     invitation_sent_at = models.DateTimeField(blank=True, null=True)
     invitation_accepted_at = models.DateTimeField(blank=True, null=True)
+    invitation_expires_at = models.DateTimeField(blank=True, null=True, help_text='Expiration time for invitation link')
     
     class Meta:
         ordering = ['-created_at']

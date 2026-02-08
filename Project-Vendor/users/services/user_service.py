@@ -50,8 +50,6 @@ class UserService:
         
         if User.objects.filter(username=username).exists():
             raise ValidationError(f'User with username "{username}" already exists.')
-        if User.objects.filter(email=email).exists():
-            raise ValidationError(f'User with email "{email}" already exists.')
         
         organization_id = data.get('organization_id')
         organization = None
@@ -60,6 +58,16 @@ class UserService:
                 organization = Organization.objects.get(id=organization_id)
             except Organization.DoesNotExist:
                 raise NotFoundError(f'Organization with id {organization_id} not found.')
+        
+        # Check email uniqueness: per organization if organization is set, globally if organization is None
+        if organization:
+            # Email must be unique within the organization
+            if User.objects.filter(email=email, organization=organization).exists():
+                raise ValidationError(f'User with email "{email}" already exists in this organization.')
+        else:
+            # For users without organization, email must be globally unique
+            if User.objects.filter(email=email, organization__isnull=True).exists():
+                raise ValidationError(f'User with email "{email}" already exists.')
         
         user = User.objects.create_user(
             username=username,
@@ -220,9 +228,19 @@ class UserService:
         if '@' not in email:
             raise ValidationError('Invalid email format.')
         
-        # Check if user already exists
-        if User.objects.filter(email=email).exists():
-            raise ValidationError(f'User with email "{email}" already exists.')
+        # Get organization - required for invitation-based user creation
+        organization = None
+        if organization_id:
+            try:
+                organization = Organization.objects.get(id=organization_id)
+            except Organization.DoesNotExist:
+                raise NotFoundError(f'Organization with id {organization_id} not found.')
+        else:
+            raise ValidationError('Organization is required for user creation.')
+        
+        # Check if user already exists in THIS organization only
+        if User.objects.filter(email=email, organization=organization).exists():
+            raise ValidationError(f'User with email "{email}" already exists in this organization.')
         
         # Extract username from email (part before @)
         username = email.split('@')[0]
@@ -231,7 +249,7 @@ class UserService:
         if len(username) > 140:
             username = username[:140]
         
-        # Ensure username is unique
+        # Ensure username is unique globally (username is still globally unique)
         base_username = username
         counter = 1
         while User.objects.filter(username=username).exists():
@@ -245,16 +263,6 @@ class UserService:
             # Safety check to prevent infinite loop
             if counter > 10000:
                 raise ValidationError('Unable to generate unique username. Please try a different email.')
-        
-        # Get organization - required for invitation-based user creation
-        organization = None
-        if organization_id:
-            try:
-                organization = Organization.objects.get(id=organization_id)
-            except Organization.DoesNotExist:
-                raise NotFoundError(f'Organization with id {organization_id} not found.')
-        else:
-            raise ValidationError('Organization is required for user creation.')
         
         # Validate role
         if role not in ['simple_user', 'view_only']:
@@ -409,13 +417,14 @@ class UserService:
     def accept_invitation(token: str, password: str) -> User:
         """
         Accept invitation and set password.
+        If user has pending_email, this completes the email change process.
         
         Args:
             token: Invitation token
             password: User's chosen password
             
         Returns:
-            User instance with activated account
+            User instance with activated account (or ready for MFA if required)
         """
         try:
             user = User.objects.get(invitation_token=token)
@@ -428,18 +437,40 @@ class UserService:
                 raise ValidationError('This invitation has expired.')
             raise ValidationError('Invalid invitation.')
         
+        # Check if this is an email change (user has pending_email)
+        is_email_change = bool(user.pending_email)
+        
+        if is_email_change:
+            # Complete email change: update email from pending_email
+            # Check if pending_email already exists in the organization
+            if User.objects.filter(email=user.pending_email, organization=user.organization).exclude(id=user.id).exists():
+                raise ValidationError(f'A user with email "{user.pending_email}" already exists in this organization.')
+            
+            # Update email from pending_email
+            user.email = user.pending_email
+            user.pending_email = None  # Clear pending email
+        
         # Validate password before setting
         password_validation.validate_password(password, user=user)
         # Set password (don't set invitation_accepted_at yet - will be set after MFA completion)
         user.set_password(password)
         
-        # Only activate account if MFA is not required, or if MFA is already set up
-        # For org_admin and simple_user, account will be activated after MFA setup
-        if not UserService.is_mfa_required(user) or user.mfa_enabled:
-            user.is_active = True
+        # For email changes, always require MFA setup (even if they had MFA before, reset it for security)
+        if is_email_change:
+            # Reset MFA for email change (they need to set it up again)
+            user.mfa_enabled = False
+            user.mfa_secret = ''
+            # Delete existing TOTP devices
+            TOTPDevice.objects.filter(user=user).delete()
+            user.is_active = False  # Will be activated after MFA setup
         else:
-            # Keep account inactive until MFA is set up
-            user.is_active = False
+            # Only activate account if MFA is not required, or if MFA is already set up
+            # For org_admin and simple_user, account will be activated after MFA setup
+            if not UserService.is_mfa_required(user) or user.mfa_enabled:
+                user.is_active = True
+            else:
+                # Keep account inactive until MFA is set up
+                user.is_active = False
         
         user.save()
         
@@ -479,6 +510,7 @@ class UserService:
     def confirm_mfa_setup_with_token(token: str, code: str) -> User:
         """
         Confirm MFA setup with verification code and activate account.
+        If user has pending_email, ensure it's been processed (should be done in accept_invitation).
         
         Args:
             token: Invitation token
@@ -501,6 +533,15 @@ class UserService:
         # Check if password is set
         if not user.has_usable_password():
             raise ValidationError('Password must be set before MFA setup.')
+        
+        # If user still has pending_email, something went wrong (should have been processed in accept_invitation)
+        # But handle it gracefully - complete the email change now
+        if user.pending_email:
+            # Check if pending_email already exists in the organization
+            if User.objects.filter(email=user.pending_email, organization=user.organization).exclude(id=user.id).exists():
+                raise ValidationError(f'A user with email "{user.pending_email}" already exists in this organization.')
+            user.email = user.pending_email
+            user.pending_email = None
         
         # Confirm MFA setup
         if not UserService.confirm_mfa_setup(user, code):
@@ -714,4 +755,167 @@ class UserService:
         user.save()
         
         return user
+    
+    @staticmethod
+    @transaction.atomic
+    def initiate_email_change(user: User, new_email: str) -> User:
+        """
+        Initiate email change for an organization admin.
+        This generates an invitation token and sends an email to the new address.
+        The user must accept the invitation to complete the email change.
+        All user data, permissions, and organization data remain unchanged.
+        
+        Args:
+            user: User instance (must be organization_admin)
+            new_email: New email address
+            
+        Returns:
+            User instance with invitation token set and pending_email stored
+        """
+        if user.role != 'organization_admin':
+            raise ValidationError('Email change invitation is only available for organization admins.')
+        
+        # Validate new email format
+        if '@' not in new_email:
+            raise ValidationError('Invalid email format.')
+        
+        new_email = new_email.strip().lower()
+        
+        # Check if new email already exists in the same organization
+        if User.objects.filter(email=new_email, organization=user.organization).exclude(id=user.id).exists():
+            raise ValidationError(f'A user with email "{new_email}" already exists in this organization.')
+        
+        # Don't do anything if email is the same
+        if user.email.lower() == new_email:
+            return user
+        
+        # Store the new email in pending_email field
+        user.pending_email = new_email
+        
+        # Generate new invitation token
+        user.generate_invitation_token()
+        user.invitation_sent_at = timezone.now()
+        user.invitation_expires_at = timezone.now() + timedelta(days=7)
+        
+        # Clear previous invitation acceptance (if any) since this is a new invitation
+        user.invitation_accepted_at = None
+        
+        # Temporarily deactivate account until email change is completed
+        # This ensures they can't log in with old email while change is pending
+        user.is_active = False
+        
+        # Save the user with invitation token and pending email
+        user.save()
+        
+        # Send invitation email to new address
+        UserService.send_email_change_invitation(user, new_email)
+        
+        return user
+    
+    @staticmethod
+    def send_email_change_invitation(user: User, new_email: str):
+        """
+        Send email change invitation to the new email address.
+        
+        Args:
+            user: User instance
+            new_email: New email address to send invitation to
+        """
+        from django.conf import settings
+        from notifications.services.email_service import EmailService
+        
+        if not user.invitation_token:
+            raise ValidationError('User does not have an invitation token.')
+        
+        # Get base URL for invitation link from settings
+        base_url = settings.EMAIL_BASE_URL
+        invitation_url = f"{base_url}/signup/?token={user.invitation_token}"
+        
+        organization_name = user.organization.name if user.organization else 'the organization'
+        old_email = user.email
+        
+        context = {
+            'user_name': user.get_full_name() or user.username,
+            'old_email': old_email,
+            'new_email': new_email,
+            'username': user.username,
+            'organization_name': organization_name,
+            'invitation_url': invitation_url,
+            'expiration_date': user.invitation_expires_at.strftime('%B %d, %Y at %I:%M %p') if user.invitation_expires_at else '7 days',
+        }
+        
+        subject = f"Email Change Request - {organization_name}"
+        body_html = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2 style="color: #1e3a8a;">Email Change Request</h2>
+                <p>Dear {context['user_name']},</p>
+                <p>Your email address for <strong>{organization_name}</strong> has been changed from <strong>{old_email}</strong> to <strong>{new_email}</strong>.</p>
+                <p>To complete the email change and regain access to your account, please click the link below to verify your new email address and set up your account:</p>
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{invitation_url}" 
+                       style="background-color: #2563eb; color: white; padding: 12px 24px; 
+                              text-decoration: none; border-radius: 5px; display: inline-block;">
+                        Verify Email & Complete Setup
+                    </a>
+                </div>
+                <p style="color: #666; font-size: 14px;">
+                    <strong>Important:</strong> This invitation link will expire on {context['expiration_date']}.
+                </p>
+                <p style="color: #666; font-size: 14px;">
+                    After clicking the link, you will need to:
+                </p>
+                <ul style="color: #666; font-size: 14px;">
+                    <li>Set a new password (or keep your existing one)</li>
+                    <li>Set up Multi-Factor Authentication (MFA)</li>
+                </ul>
+                <p style="color: #666; font-size: 14px;">
+                    All your existing data, permissions, and access will remain unchanged.
+                </p>
+                <p style="color: #666; font-size: 14px;">
+                    If you did not request this email change, please contact your system administrator immediately.
+                </p>
+                <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
+                <p style="color: #999; font-size: 12px;">
+                    If the button doesn't work, copy and paste this link into your browser:<br>
+                    <a href="{invitation_url}" style="color: #2563eb;">{invitation_url}</a>
+                </p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        body_text = f"""
+        Email Change Request
+        
+        Dear {context['user_name']},
+        
+        Your email address for {organization_name} has been changed from {old_email} to {new_email}.
+        
+        To complete the email change and regain access to your account, please visit the following link:
+        
+        {invitation_url}
+        
+        Important: This invitation link will expire on {context['expiration_date']}.
+        
+        After clicking the link, you will need to:
+        - Set a new password (or keep your existing one)
+        - Set up Multi-Factor Authentication (MFA)
+        
+        All your existing data, permissions, and access will remain unchanged.
+        
+        If you did not request this email change, please contact your system administrator immediately.
+        """
+        
+        EmailService.send_email(
+            recipient_email=new_email,
+            recipient_name=context['user_name'],
+            subject=subject,
+            body_html=body_html,
+            body_text=body_text,
+            email_type='email_change_invitation',
+            context=context,
+            async_send=True
+        )
 

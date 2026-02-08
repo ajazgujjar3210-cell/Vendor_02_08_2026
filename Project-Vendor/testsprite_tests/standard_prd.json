@@ -1,0 +1,992 @@
+{
+  "meta": {
+    "project": "Ocean Vendor Assessment Platform",
+    "date": "2026-02-06",
+    "prepared_by": "Software Development Manager"
+  },
+  "product_overview": "Ocean Vendor Assessment Platform is a comprehensive cybersecurity vendor risk management system that streamlines vendor assessment workflows, automates security scanning, calculates risk scores in real-time, and generates actionable reports to help organizations manage third-party vendor risks effectively.",
+  "core_goals": [
+    "Provide end-to-end lifecycle management of vendor relationships",
+    "Automate comprehensive security assessments and vulnerability scans",
+    "Deliver AI-powered question template generation for efficient assessments",
+    "Enable multi-tenant support ensuring data isolation and customization",
+    "Facilitate real-time risk scoring and historical trend analysis",
+    "Generate customizable reports in multiple formats with scheduling capabilities",
+    "Implement robust user roles, authentication, and authorization including MFA",
+    "Ensure comprehensive audit logging and compliance tracking",
+    "Offer a dynamic dashboard with analytics and notification systems",
+    "Maintain high system reliability, scalability, and security standards"
+  ],
+  "key_features": [
+    "JWT-based secure authentication with password management and multi-factor authentication (MFA)",
+    "Multi-tenant organization management with complete data isolation and customizable settings",
+    "Comprehensive vendor management including profile, categorization, status tracking, and document handling",
+    "Advanced questionnaire framework with AI-powered template generation, multiple question types, and distribution to vendors",
+    "End-to-end assessment workflow from initiation to approval including automated risk scoring and reviewer collaboration",
+    "Integrated security scanning using OWASP ZAP and NMAP with scan scheduling and result tracking",
+    "Robust reporting system supporting PDF and Excel exports with customizable templates and scheduled generation",
+    "Real-time in-app and email notifications with customizable templates and preferences",
+    "AI chatbot integration for intelligent question template generation and assessment assistance",
+    "Comprehensive audit logging with search, filtering, and export capabilities",
+    "Dynamic dashboards featuring system-wide and organization-specific analytics, charts, and notifications"
+  ],
+  "user_flow_summary": [
+    "User authenticates and manages profile with MFA and password capabilities",
+    "Administrator creates and manages organizations and assigns users with role-based access",
+    "Vendor managers onboard and maintain vendor profiles including contacts and documents",
+    "Security teams create assessments, select questionnaires, and distribute to vendors",
+    "Vendors receive invitations, complete questionnaires, upload documents, and submit responses",
+    "System automates security scans with ZAP and NMAP, tracks progress, and stores results",
+    "Security analysts review vendor responses and scan findings, add comments, and calculate risk scores",
+    "Assessment decisions are made with approval or rejection and detailed reports are generated",
+    "Notifications are sent in-app and via email for assessment status, scan completions, and questionnaire reminders",
+    "Users access dashboards for analytics, recent activities, and notifications"
+  ],
+  "validation_criteria": [
+    "All API endpoints pass functional tests and adhere to RESTful standards",
+    "Authentication mechanisms enforce JWT tokens and MFA with correct token lifetimes",
+    "Role-based access controls restrict actions appropriately across user roles",
+    "All core workflows (vendor onboarding, assessment, scan, review, reporting) complete successfully end-to-end",
+    "Security scans execute with accurate progress reporting and vulnerability classification",
+    "Questionnaire creation, distribution, and response collection function correctly with AI-generated templates",
+    "Reports generate accurately in PDF and Excel formats and scheduled jobs run reliably",
+    "Audit logs capture all critical system events with searchable and exportable logs",
+    "Dashboard analytics and notifications reflect real-time, accurate system data",
+    "Performance targets met: API responses under 500ms, scan initiations under 5 seconds, report generation under 30 seconds",
+    "System maintains 99.9% uptime verified by health and readiness checks",
+    "Security requirements fully implemented including encrypted data, HTTPS enforcement, and security headers"
+  ],
+  "code_summary": {
+    "tech_stack": [
+      "Python",
+      "Django",
+      "Django REST Framework",
+      "SQLite",
+      "PostgreSQL",
+      "Redis",
+      "Celery",
+      "JWT",
+      "Django OTP",
+      "Channels",
+      "NMAP",
+      "OWASP ZAP",
+      "ReportLab",
+      "OpenPyXL"
+    ],
+    "features": [
+      {
+        "name": "Authentication API",
+        "description": "User authentication, registration, password management, and MFA (Multi-Factor Authentication) endpoints",
+        "files": [
+          "users/urls.py",
+          "users/views.py",
+          "users/views_password_reset.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/auth/login/": {
+              "post": {
+                "summary": "User login",
+                "description": "Authenticate user and obtain JWT token",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "username": {
+                            "type": "string"
+                          },
+                          "password": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Authentication successful",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "type": "object",
+                          "properties": {
+                            "access": {
+                              "type": "string"
+                            },
+                            "refresh": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "/api/auth/login/refresh/": {
+              "post": {
+                "summary": "Refresh JWT token",
+                "description": "Obtain new access token using refresh token"
+              }
+            },
+            "/api/auth/signup/": {
+              "post": {
+                "summary": "User registration",
+                "description": "Register a new user account"
+              }
+            },
+            "/api/auth/users/me/": {
+              "get": {
+                "summary": "Get current user",
+                "description": "Retrieve authenticated user information",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/auth/users/": {
+              "get": {
+                "summary": "List users",
+                "description": "Get list of users (requires authentication)",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/auth/mfa/status/": {
+              "get": {
+                "summary": "Get MFA status",
+                "description": "Check if MFA is enabled for current user",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/auth/mfa/setup/start/": {
+              "post": {
+                "summary": "Start MFA setup",
+                "description": "Initialize MFA setup process",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/auth/mfa/setup/confirm/": {
+              "post": {
+                "summary": "Confirm MFA setup",
+                "description": "Complete MFA setup with verification code",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/auth/password/change/": {
+              "post": {
+                "summary": "Change password",
+                "description": "Change user password",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/auth/password/reset/request/": {
+              "post": {
+                "summary": "Request password reset",
+                "description": "Request password reset email"
+              }
+            },
+            "/api/auth/password/reset/confirm/": {
+              "post": {
+                "summary": "Confirm password reset",
+                "description": "Reset password with token"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Organizations API",
+        "description": "Multi-tenant organization management endpoints",
+        "files": [
+          "organizations/urls.py",
+          "organizations/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/organizations/": {
+              "get": {
+                "summary": "List organizations",
+                "description": "Get list of organizations",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create organization",
+                "description": "Create a new organization",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/organizations/{id}/": {
+              "get": {
+                "summary": "Get organization",
+                "description": "Retrieve organization details",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "put": {
+                "summary": "Update organization",
+                "description": "Update organization information",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "delete": {
+                "summary": "Delete organization",
+                "description": "Delete an organization",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Vendors API",
+        "description": "Vendor management, POC (Point of Contact) management, and vendor settings",
+        "files": [
+          "vendors/urls.py",
+          "vendors/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/vendors/": {
+              "get": {
+                "summary": "List vendors",
+                "description": "Get list of vendors with filtering and search",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create vendor",
+                "description": "Create a new vendor",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/vendors/{id}/": {
+              "get": {
+                "summary": "Get vendor",
+                "description": "Retrieve vendor details",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "put": {
+                "summary": "Update vendor",
+                "description": "Update vendor information",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "delete": {
+                "summary": "Delete vendor",
+                "description": "Delete a vendor",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/vendors/pocs/": {
+              "get": {
+                "summary": "List vendor POCs",
+                "description": "Get list of vendor points of contact",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create vendor POC",
+                "description": "Add a point of contact to a vendor",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/vendors/settings/": {
+              "get": {
+                "summary": "Get vendor field settings",
+                "description": "Retrieve vendor field configuration",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create vendor field settings",
+                "description": "Configure vendor field requirements",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/vendors/field-requirements/": {
+              "get": {
+                "summary": "Get field requirements",
+                "description": "Get vendor field requirements configuration",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/vendors/project-names/": {
+              "get": {
+                "summary": "Get project names",
+                "description": "Get list of project names",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/vendors/archived-data/": {
+              "get": {
+                "summary": "Get archived data",
+                "description": "Retrieve archived vendor data",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Question Templates API",
+        "description": "Question template management and setup questions",
+        "files": [
+          "question_templates/urls.py",
+          "question_templates/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/question-templates/": {
+              "get": {
+                "summary": "List question templates",
+                "description": "Get list of question templates",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create question template",
+                "description": "Create a new question template",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/question-templates/{id}/": {
+              "get": {
+                "summary": "Get question template",
+                "description": "Retrieve question template details",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "put": {
+                "summary": "Update question template",
+                "description": "Update question template",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "delete": {
+                "summary": "Delete question template",
+                "description": "Delete a question template",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/question-templates/setup-questions/": {
+              "get": {
+                "summary": "List setup questions",
+                "description": "Get list of setup questions",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create setup question",
+                "description": "Create a new setup question",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Questionnaires API",
+        "description": "Questionnaire creation, distribution, response management, and vendor access",
+        "files": [
+          "questionnaires/urls.py",
+          "questionnaires/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/questionnaires/": {
+              "get": {
+                "summary": "List questionnaires",
+                "description": "Get list of questionnaires",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create questionnaire",
+                "description": "Create a new questionnaire",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/questionnaires/{id}/": {
+              "get": {
+                "summary": "Get questionnaire",
+                "description": "Retrieve questionnaire details",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "put": {
+                "summary": "Update questionnaire",
+                "description": "Update questionnaire",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "delete": {
+                "summary": "Delete questionnaire",
+                "description": "Delete a questionnaire",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/questionnaires/vendor/{token}/": {
+              "get": {
+                "summary": "Get vendor questionnaire (HTML)",
+                "description": "Public endpoint for vendors to view questionnaire"
+              }
+            },
+            "/api/questionnaires/vendor/{token}/api/": {
+              "get": {
+                "summary": "Get vendor questionnaire (JSON)",
+                "description": "Public API endpoint for vendors to retrieve questionnaire data"
+              }
+            },
+            "/api/questionnaires/{questionnaire_id}/questions/{question_id}/response/": {
+              "post": {
+                "summary": "Submit response",
+                "description": "Public endpoint for vendors to submit questionnaire responses"
+              }
+            },
+            "/api/questionnaires/vendor/{token}/decline-consent/": {
+              "post": {
+                "summary": "Decline consent",
+                "description": "Public endpoint for vendors to decline questionnaire consent"
+              }
+            },
+            "/api/questionnaires/vendor/{token}/mark-opened/": {
+              "post": {
+                "summary": "Mark as opened",
+                "description": "Public endpoint to mark questionnaire as opened"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Assessments API",
+        "description": "Assessment workflow, review process, risk scoring, and project management",
+        "files": [
+          "assessments/urls.py",
+          "assessments/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/assessments/": {
+              "get": {
+                "summary": "List assessments",
+                "description": "Get list of assessments",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create assessment",
+                "description": "Create a new assessment",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/assessments/{id}/": {
+              "get": {
+                "summary": "Get assessment",
+                "description": "Retrieve assessment details",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "put": {
+                "summary": "Update assessment",
+                "description": "Update assessment",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "delete": {
+                "summary": "Delete assessment",
+                "description": "Delete an assessment",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/assessments/projects/": {
+              "post": {
+                "summary": "Create project",
+                "description": "Create a new project",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Security Scans API",
+        "description": "Security scanning with NMAP and OWASP ZAP, scan initiation, progress tracking, and results",
+        "files": [
+          "security_scans/urls.py",
+          "security_scans/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/security/scans/": {
+              "get": {
+                "summary": "List security scans",
+                "description": "Get list of security scans with filtering",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Initiate security scan",
+                "description": "Start a new security scan (NMAP or ZAP)",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/security/scans/{id}/": {
+              "get": {
+                "summary": "Get security scan",
+                "description": "Retrieve security scan details and progress",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "put": {
+                "summary": "Update security scan",
+                "description": "Update security scan",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Dashboard API",
+        "description": "Dashboard statistics, charts, recent vendors, and notifications",
+        "files": [
+          "core/urls.py",
+          "core/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/dashboard/stats/": {
+              "get": {
+                "summary": "Get dashboard statistics",
+                "description": "Retrieve dashboard metrics and statistics",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/dashboard/charts/": {
+              "get": {
+                "summary": "Get dashboard charts data",
+                "description": "Retrieve data for dashboard charts",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/dashboard/recent-vendors/": {
+              "get": {
+                "summary": "Get recent vendors",
+                "description": "Retrieve list of recently added vendors",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/dashboard/recent-approved-rejected/": {
+              "get": {
+                "summary": "Get recent approvals/rejections",
+                "description": "Retrieve recent assessment approvals and rejections",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/dashboard/notifications/": {
+              "get": {
+                "summary": "Get notifications",
+                "description": "Retrieve user notifications",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/dashboard/notifications/{notification_id}/read/": {
+              "post": {
+                "summary": "Mark notification as read",
+                "description": "Mark a specific notification as read",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/dashboard/notifications/read-all/": {
+              "post": {
+                "summary": "Mark all notifications as read",
+                "description": "Mark all user notifications as read",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Notifications API",
+        "description": "Email template management and email log viewing",
+        "files": [
+          "notifications/urls.py",
+          "notifications/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/notifications/templates/": {
+              "get": {
+                "summary": "List email templates",
+                "description": "Get list of email templates",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "post": {
+                "summary": "Create email template",
+                "description": "Create a new email template",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/notifications/templates/{id}/": {
+              "get": {
+                "summary": "Get email template",
+                "description": "Retrieve email template details",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "put": {
+                "summary": "Update email template",
+                "description": "Update email template",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              },
+              "delete": {
+                "summary": "Delete email template",
+                "description": "Delete an email template",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/notifications/logs/": {
+              "get": {
+                "summary": "List email logs",
+                "description": "Get list of email logs",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "AI Chatbot API",
+        "description": "AI-powered template generation using chatbot",
+        "files": [
+          "ai_chatbot/urls.py",
+          "ai_chatbot/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/ai-chatbot/generate-template/": {
+              "post": {
+                "summary": "Generate template",
+                "description": "Generate question template using AI",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/ai-chatbot/template-status/{task_id}/": {
+              "get": {
+                "summary": "Get template generation status",
+                "description": "Check status of AI template generation task",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/ai-chatbot/save-template/": {
+              "post": {
+                "summary": "Save generated template",
+                "description": "Save AI-generated template",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Audit Logs API",
+        "description": "Audit log retrieval, search, and filtering",
+        "files": [
+          "audit_logs/urls.py",
+          "audit_logs/views.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/api/audit-logs/": {
+              "get": {
+                "summary": "List audit logs",
+                "description": "Get list of audit logs with filtering and search",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            },
+            "/api/audit-logs/{id}/": {
+              "get": {
+                "summary": "Get audit log",
+                "description": "Retrieve audit log details",
+                "security": [
+                  {
+                    "bearerAuth": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "Health Check API",
+        "description": "Health and readiness check endpoints for monitoring",
+        "files": [
+          "config/urls.py"
+        ],
+        "api_doc": {
+          "openapi": "3.0.0",
+          "paths": {
+            "/health/": {
+              "get": {
+                "summary": "Health check",
+                "description": "Check application health including database and cache connections"
+              }
+            },
+            "/ready/": {
+              "get": {
+                "summary": "Readiness check",
+                "description": "Check if application is ready to receive traffic"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

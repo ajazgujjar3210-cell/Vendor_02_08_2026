@@ -7,6 +7,22 @@ from django.utils import timezone
 from .models import User
 
 
+def validate_signup_password(value):
+    """Validate password for sign-up with specific requirements."""
+    import re
+    
+    if len(value) < 8:
+        raise serializers.ValidationError('Password must be at least 8 characters long.')
+    
+    if not re.search(r'[A-Z]', value):
+        raise serializers.ValidationError('Password must contain at least one capital letter.')
+    
+    if not re.search(r'[!@#$%^&*(),.?":{}|<>]', value):
+        raise serializers.ValidationError('Password must contain at least one special character.')
+    
+    return value
+
+
 class UserSerializer(serializers.ModelSerializer):
     """Serializer for User."""
     
@@ -84,23 +100,19 @@ class MFAConfirmSignupSerializer(serializers.Serializer):
 class PasswordChangeSerializer(serializers.Serializer):
     """Serializer for password change."""
     old_password = serializers.CharField()
-    new_password = serializers.CharField(validators=[validate_password])
-
-
-def validate_signup_password(value):
-    """Validate password for sign-up with specific requirements."""
-    import re
+    new_password = serializers.CharField(validators=[validate_signup_password])
     
-    if len(value) < 8:
-        raise serializers.ValidationError('Password must be at least 8 characters long.')
-    
-    if not re.search(r'[A-Z]', value):
-        raise serializers.ValidationError('Password must contain at least one capital letter.')
-    
-    if not re.search(r'[!@#$%^&*(),.?":{}|<>]', value):
-        raise serializers.ValidationError('Password must contain at least one special character.')
-    
-    return value
+    def validate(self, attrs):
+        """Validate that old and new passwords are different."""
+        old_password = attrs.get('old_password')
+        new_password = attrs.get('new_password')
+        
+        if old_password and new_password and old_password == new_password:
+            raise serializers.ValidationError({
+                'new_password': 'New password must be different from your current password.'
+            })
+        
+        return attrs
 
 
 class SignUpSerializer(serializers.Serializer):
@@ -127,9 +139,17 @@ class UserInvitationSerializer(serializers.Serializer):
     last_name = serializers.CharField(max_length=30, required=False, allow_blank=True)
     
     def validate_email(self, value):
-        """Validate email is not already in use."""
-        if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError('A user with this email already exists.')
+        """Validate email is not already in use in the same organization."""
+        # Get organization from context (set in view)
+        organization = self.context.get('organization')
+        if organization:
+            # Check if email exists in THIS organization only
+            if User.objects.filter(email=value, organization=organization).exists():
+                raise serializers.ValidationError('A user with this email already exists in your organization.')
+        else:
+            # For users without organization, check global uniqueness (users with organization=None)
+            if User.objects.filter(email=value, organization__isnull=True).exists():
+                raise serializers.ValidationError('A user with this email already exists.')
         return value
     
     def validate_role(self, value):
@@ -172,6 +192,48 @@ class UserListSerializer(serializers.ModelSerializer):
             'invitation_token', 'invitation_sent_at', 'invitation_accepted_at',
             'invitation_expires_at', 'invitation_status'
         ]
+    
+    def validate_email(self, value):
+        """Validate email uniqueness within organization."""
+        instance = self.instance
+        if instance:
+            # Get organization from instance
+            organization = instance.organization
+            
+            # Check if email exists for another user in the same organization
+            existing_user = User.objects.filter(
+                email=value, 
+                organization=organization
+            ).exclude(id=instance.id).first()
+            
+            if existing_user:
+                raise serializers.ValidationError(
+                    f'A user with email "{value}" already exists in this organization.'
+                )
+        return value
+    
+    def validate_role(self, value):
+        """Validate role change - prevent organization admin from changing their own role."""
+        # Get the instance being updated
+        instance = self.instance
+        
+        # If updating an existing instance
+        if instance:
+            # Get the request user from context
+            request = self.context.get('request')
+            request_user = request.user if request else None
+            
+            # Check if the user is trying to change their own role
+            if request_user and request_user.id == instance.id:
+                # If user is organization admin, they cannot change their own role
+                # Check both current role and new role to prevent any role change
+                current_role = instance.role if hasattr(instance, 'role') else request_user.role
+                if current_role == 'organization_admin' and value != 'organization_admin':
+                    raise serializers.ValidationError(
+                        'You cannot change your own role. Organization admins must remain as organization admin.'
+                    )
+        
+        return value
     
     def get_organization_name(self, obj):
         """Get organization name."""

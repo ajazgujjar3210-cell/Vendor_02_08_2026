@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 
-{% block title %}Risk Management Dashboard - CXOC - Vendor Assessment{% endblock %}
+{% block title %}Compliance Assessment Dashboard - CXOC - Vendor Assessment{% endblock %}
 
 {% block extra_head %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -9,6 +9,38 @@
 <style>
     body {
         font-family: 'Inter', sans-serif;
+    }
+    
+    /* Custom Scrollbar Styles */
+    .custom-scrollbar::-webkit-scrollbar {
+        width: 8px;
+    }
+    
+    .custom-scrollbar::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.05);
+        border-radius: 10px;
+    }
+    
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: linear-gradient(to bottom, rgba(99, 102, 241, 0.5), rgba(147, 51, 234, 0.5));
+        border-radius: 10px;
+    }
+    
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(to bottom, rgba(99, 102, 241, 0.7), rgba(147, 51, 234, 0.7));
+    }
+    
+    /* Dark mode scrollbar */
+    .dark .custom-scrollbar::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.05);
+    }
+    
+    .dark .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: linear-gradient(to bottom, rgba(99, 102, 241, 0.6), rgba(147, 51, 234, 0.6));
+    }
+    
+    .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(to bottom, rgba(99, 102, 241, 0.8), rgba(147, 51, 234, 0.8));
     }
 </style>
 {% endblock %}
@@ -26,10 +58,10 @@
             <!-- Title and subtitle -->
             <div class="flex-1 min-w-0">
                 <h1 class="text-2xl font-bold text-slate-900 dark:text-white mb-1">
-                Risk Management Dashboard
+                Compliance Assessment Dashboard
             </h1>
                 <p class="text-sm text-slate-600 dark:text-slate-400">
-                Real-time overview of vendor assessments, risk levels, and compliance status
+                AI-powered real-time risk and compliance assessment
             </p>
             </div>
         </div>
@@ -38,25 +70,55 @@
     <!-- Main Content -->
     <div>
         <!-- Statistics Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6 mb-8">
             <!-- Total Vendors Card -->
             <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300 group overflow-hidden">
-                <div class="absolute inset-0 bg-gradient-to-br from-blue-50/50 to-purple-50/50 dark:from-blue-900/10 dark:to-purple-900/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                <div class="absolute inset-0 bg-gradient-to-br from-indigo-50/50 to-cyan-50/50 dark:from-indigo-900/10 dark:to-cyan-900/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
                 <div class="relative flex items-center justify-between">
                     <div class="flex-1">
                         <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Total Vendors</p>
                         <p class="text-5xl font-extrabold text-slate-900 dark:text-white mb-2" 
                            x-text="stats.total_vendors || 0">0</p>
-                        <div class="flex items-center text-xs space-x-1.5">
-                            <span class="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center">
-                                <i class="fas fa-arrow-trend-up text-[10px] mr-1"></i>
-                                +12%
+                        <div class="flex items-center text-xs space-x-1.5" x-show="stats.vendors_growth !== undefined">
+                            <span class="font-semibold flex items-center"
+                                  :class="stats.vendors_growth >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
+                                <i :class="stats.vendors_growth >= 0 ? 'fas fa-arrow-trend-up' : 'fas fa-arrow-trend-down'" class="text-[10px] mr-1"></i>
+                                <span x-text="stats.vendors_growth >= 0 ? '+' + stats.vendors_growth + '%' : stats.vendors_growth + '%'"></span>
                             </span>
                             <span class="text-slate-400 dark:text-slate-500">from last month</span>
                         </div>
+                        <div class="flex items-center text-xs space-x-1.5" x-show="stats.vendors_growth === undefined">
+                            <span class="text-slate-400 dark:text-slate-500">No data available</span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-600 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                        <i class="fas fa-building text-white text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Total Assessments Card -->
+            <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 hover:shadow-xl transition-all duration-300 group overflow-hidden">
+                <div class="absolute inset-0 bg-gradient-to-br from-blue-50/50 to-purple-50/50 dark:from-blue-900/10 dark:to-purple-900/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                <div class="relative flex items-center justify-between">
+                    <div class="flex-1">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Total Assessments</p>
+                        <p class="text-5xl font-extrabold text-slate-900 dark:text-white mb-2" 
+                           x-text="stats.total_assessments || 0">0</p>
+                        <div class="flex items-center text-xs space-x-1.5" x-show="stats.assessments_growth !== undefined">
+                            <span class="font-semibold flex items-center"
+                                  :class="stats.assessments_growth >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
+                                <i :class="stats.assessments_growth >= 0 ? 'fas fa-arrow-trend-up' : 'fas fa-arrow-trend-down'" class="text-[10px] mr-1"></i>
+                                <span x-text="stats.assessments_growth >= 0 ? '+' + stats.assessments_growth + '%' : stats.assessments_growth + '%'"></span>
+                            </span>
+                            <span class="text-slate-400 dark:text-slate-500">from last month</span>
+                        </div>
+                        <div class="flex items-center text-xs space-x-1.5" x-show="stats.assessments_growth === undefined">
+                            <span class="text-slate-400 dark:text-slate-500">No data available</span>
+                        </div>
                     </div>
                     <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
-                        <i class="fas fa-users-gear text-white text-xl"></i>
+                        <i class="fas fa-clipboard-list text-white text-xl"></i>
                     </div>
                 </div>
             </div>
@@ -91,10 +153,18 @@
                         <p class="text-5xl font-extrabold text-emerald-600 dark:text-emerald-400 mb-2" 
                            x-text="stats.completed_assessments || 0">0</p>
                         <div class="flex items-center text-xs space-x-1.5">
-                            <span class="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center">
-                                <i class="fas fa-chart-line text-[10px] mr-1"></i>
-                                85% completion rate
-                            </span>
+                            <template x-if="stats.total_assessments > 0">
+                                <span class="font-semibold flex items-center" :class="completionRateClass()">
+                                    <i class="fas fa-chart-line text-[10px] mr-1"></i>
+                                    <span x-text="completionRateLabel()"></span>
+                                </span>
+                            </template>
+                            <template x-if="!stats.total_assessments">
+                                <span class="text-slate-500 dark:text-slate-400 flex items-center">
+                                    <i class="fas fa-circle-info text-[10px] mr-1"></i>
+                                    No assessments yet
+                                </span>
+                            </template>
                         </div>
                     </div>
                     <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
@@ -121,6 +191,97 @@
                     <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-red-500 to-rose-500 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
                         <i class="fas fa-triangle-exclamation text-white text-xl"></i>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Questions Preview Card -->
+        <div class="relative bg-gradient-to-br from-white via-indigo-50/50 to-purple-50/50 dark:from-slate-800 dark:via-slate-800/90 dark:to-slate-900 backdrop-blur-sm rounded-2xl shadow-2xl border-2 border-indigo-200/50 dark:border-indigo-500/20 p-6 card-hover overflow-hidden group mb-8">
+            <!-- Animated gradient background -->
+            <div class="absolute inset-0 bg-gradient-to-br from-indigo-500/10 via-purple-500/10 to-pink-500/10 dark:from-indigo-500/5 dark:via-purple-500/5 dark:to-pink-500/5 animate-pulse"></div>
+            <div class="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-indigo-500/20 to-purple-500/20 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000"></div>
+            <div class="absolute bottom-0 left-0 w-48 h-48 bg-gradient-to-tr from-purple-500/20 to-pink-500/20 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000"></div>
+            
+            <div class="relative">
+                <!-- Header -->
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-600 shadow-xl flex items-center justify-center group-hover:scale-110 group-hover:rotate-6 transition-all duration-300 ring-2 ring-indigo-500/30 mr-4">
+                            <i class="fas fa-clipboard-question text-white text-2xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">Questions Library</h2>
+                            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Browse questions by domain and framework</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Scrollable Questions List -->
+                <div class="relative max-h-96 overflow-y-auto pr-2 custom-scrollbar" style="scrollbar-width: thin; scrollbar-color: rgba(99, 102, 241, 0.3) transparent;">
+                    <div x-show="questionsLoading" class="space-y-4">
+                        <template x-for="i in 5" :key="i">
+                            <div class="bg-white/80 dark:bg-slate-700/80 backdrop-blur-sm rounded-xl border border-gray-200/50 dark:border-slate-600/50 p-4">
+                                <div class="h-4 skeleton rounded mb-2 w-3/4"></div>
+                                <div class="h-3 skeleton rounded mb-1 w-1/2"></div>
+                                <div class="h-3 skeleton rounded w-1/3"></div>
+                            </div>
+                        </template>
+                    </div>
+                    
+                    <div x-show="!questionsLoading && questions.length > 0" class="space-y-4">
+                        <template x-for="(question, index) in questions" :key="question.id">
+                            <div class="relative bg-white/80 dark:bg-slate-700/80 backdrop-blur-sm rounded-xl border border-indigo-200/50 dark:border-indigo-800/50 p-5 hover:shadow-lg hover:border-indigo-300 dark:hover:border-indigo-600 transition-all duration-200 group/question">
+                                <div class="flex items-start gap-3">
+                                    <div class="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 shadow-lg flex items-center justify-center text-white text-xs font-bold ring-2 ring-white dark:ring-slate-800">
+                                        <span x-text="index + 1"></span>
+                                    </div>
+
+                                    <!-- Question Content -->
+                                    <div class="flex-1">
+                                        <p class="text-slate-900 dark:text-slate-100 font-medium mb-3 leading-relaxed" x-text="question.question_text"></p>
+                                        
+                                        <!-- Domain and Framework Tags -->
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <template x-if="question.domain">
+                                                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700">
+                                                    <i class="fas fa-layer-group text-[10px] mr-1.5"></i>
+                                                    <span x-text="question.domain"></span>
+                                                </span>
+                                            </template>
+                                            <template x-if="question.framework">
+                                                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-700">
+                                                    <i class="fas fa-shield-alt text-[10px] mr-1.5"></i>
+                                                    <span x-text="getFrameworkDisplay(question.framework)"></span>
+                                                </span>
+                                            </template>
+                                            <template x-if="question.category">
+                                                <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-700">
+                                                    <i class="fas fa-tag text-[10px] mr-1.5"></i>
+                                                    <span x-text="getCategoryDisplay(question.category)"></span>
+                                                </span>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                    
+                    <div x-show="!questionsLoading && questions.length === 0" class="text-center py-12">
+                        <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
+                            <i class="fas fa-inbox text-slate-400 dark:text-slate-500 text-2xl"></i>
+                        </div>
+                        <p class="text-sm text-slate-600 dark:text-slate-400">No questions available</p>
+                    </div>
+                </div>
+
+                <!-- See More Button -->
+                <div class="relative mt-6 text-center">
+                    <a href="/dashboard/setup-questionnaire/" 
+                       class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white text-sm font-semibold rounded-xl shadow-lg hover:from-indigo-700 hover:via-purple-700 hover:to-pink-700 transform hover:scale-105 transition-all duration-200">
+                        <span>See More Questions</span>
+                        <i class="fas fa-arrow-right ml-2"></i>
+                    </a>
                 </div>
             </div>
         </div>
@@ -187,122 +348,235 @@
                 <div class="absolute top-0 right-0 w-40 h-40 bg-gradient-to-br from-blue-500/5 to-purple-500/5 rounded-full blur-3xl"></div>
                 <div class="relative flex items-center justify-between mb-6">
                     <div>
-                        <h2 class="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">Top 10 Vendors</h2>
-                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Highest performing vendors</p>
+                        <h2 class="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">Top 10 Assessments</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Highest performing assessments</p>
                     </div>
                     <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 shadow-lg flex items-center justify-center">
                         <i class="fas fa-trophy text-white text-xl"></i>
                     </div>
                 </div>
                 <div class="relative h-80 flex items-center justify-center">
-                    <canvas id="topVendorsChart"></canvas>
+                    <!-- Chart Canvas -->
+                    <canvas id="topVendorsChart" :class="{'opacity-0 pointer-events-none absolute': !topVendorsHasData}"></canvas>
+                    
+                    <!-- Get Started Button (shown when no data) -->
+                    <div x-show="!topVendorsHasData" class="absolute inset-0 flex flex-col items-center justify-center space-y-4 p-8 z-10">
+                        <div class="w-20 h-20 rounded-full bg-gradient-to-br from-blue-500/20 to-purple-500/20 flex items-center justify-center mb-2">
+                            <i class="fas fa-chart-bar text-4xl text-blue-500 dark:text-blue-400"></i>
+                        </div>
+                        <div class="text-center">
+                            <p class="text-slate-600 dark:text-slate-400 text-sm mb-4">No assessment data available yet</p>
+                            <a href="/dashboard/questionnaires/" 
+                               class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-xl shadow-lg hover:from-blue-700 hover:to-purple-700 transform hover:scale-105 transition-all duration-200">
+                                <i class="fas fa-rocket mr-2"></i>
+                                <span>Get Started</span>
+                            </a>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <!-- Lowest 10 Vendors Chart -->
+            <!-- Lowest 10 Assessments Chart -->
             <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 card-hover overflow-hidden">
                 <div class="absolute top-0 right-0 w-40 h-40 bg-gradient-to-br from-red-500/5 to-rose-500/5 rounded-full blur-3xl"></div>
                 <div class="relative flex items-center justify-between mb-6">
                     <div>
-                        <h2 class="text-xl font-bold bg-gradient-to-r from-red-500 to-rose-500 bg-clip-text text-transparent">Lowest 10 Vendors</h2>
-                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Vendors requiring attention</p>
+                        <h2 class="text-xl font-bold bg-gradient-to-r from-red-500 to-rose-500 bg-clip-text text-transparent">Lowest 10 Assessments</h2>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Assessments requiring attention</p>
                     </div>
                     <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-red-500 to-rose-500 shadow-lg flex items-center justify-center">
                         <i class="fas fa-flag text-white text-xl"></i>
                     </div>
                 </div>
                 <div class="relative h-80 flex items-center justify-center">
-                    <canvas id="lowestVendorsChart"></canvas>
+                    <!-- Chart Canvas -->
+                    <canvas id="lowestVendorsChart" :class="{'opacity-0 pointer-events-none absolute': !lowestVendorsHasData}"></canvas>
+                    
+                    <!-- Get Started Button (shown when no data) -->
+                    <div x-show="!lowestVendorsHasData" class="absolute inset-0 flex flex-col items-center justify-center space-y-4 p-8 z-10">
+                        <div class="w-20 h-20 rounded-full bg-gradient-to-br from-red-500/20 to-rose-500/20 flex items-center justify-center mb-2">
+                            <i class="fas fa-chart-bar text-4xl text-red-500 dark:text-red-400"></i>
+                        </div>
+                        <div class="text-center">
+                            <p class="text-slate-600 dark:text-slate-400 text-sm mb-4">No assessment data available yet</p>
+                            <a href="/dashboard/questionnaires/" 
+                               class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-red-600 to-rose-600 text-white font-semibold rounded-xl shadow-lg hover:from-red-700 hover:to-rose-700 transform hover:scale-105 transition-all duration-200">
+                                <i class="fas fa-rocket mr-2"></i>
+                                <span>Get Started</span>
+                            </a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- Recent Vendors Section -->
-        <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 overflow-hidden">
-            <div class="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-purple-500/5 to-pink-500/5 rounded-full blur-3xl"></div>
-            <div class="relative flex items-center justify-between mb-6">
-                <div class="flex items-center">
-                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 shadow-lg flex items-center justify-center mr-4">
-                        <i class="fas fa-user-plus text-white text-xl"></i>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100">Recent Onboardings</h2>
-                        <p class="text-sm text-slate-600 dark:text-slate-400">Latest vendor registrations and assessments</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Recent Vendors List -->
-            <div x-show="!loading && recentVendors.length > 0" class="relative space-y-4">
-                <template x-for="vendor in recentVendors" :key="vendor.id">
-                    <div class="relative bg-white/80 dark:bg-slate-700/80 backdrop-blur-sm rounded-xl border border-gray-200/50 dark:border-slate-600/50 p-4 hover:shadow-lg transition-all duration-200 card-hover">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center flex-1">
-                                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-900 to-purple-600 flex items-center justify-center mr-4">
-                                    <i class="fas fa-briefcase text-white"></i>
-                                </div>
-                                <div class="flex-1">
-                                    <h3 class="font-bold text-slate-900 dark:text-slate-100" x-text="vendor.company_name"></h3>
-                                    <p class="text-sm text-slate-600 dark:text-slate-400" x-text="vendor.project_name"></p>
-                                    <p class="text-xs text-slate-500 dark:text-slate-500 mt-1">
-                                        Added: <span x-text="formatDate(vendor.created_at)"></span>
-                                    </p>
-                                </div>
-                            </div>
-                            <div class="flex items-center space-x-3">
-                                <span class="px-3 py-1 rounded-full text-xs font-semibold border"
-                                      :class="{
-                                          'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700': vendor.status === 'completed',
-                                          'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-700': vendor.status === 'pending',
-                                          'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-300 dark:border-blue-700': vendor.status === 'in_progress'
-                                      }"
-                                      x-text="vendor.status"></span>
-                                <span class="text-xs text-slate-500 dark:text-slate-400">
-                                    Risk: <span class="font-semibold" x-text="vendor.risk_level"></span>
-                                </span>
-                            </div>
+        <!-- Recent Section: Left = Onboardings, Right = Approved + Rejected -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- LEFT: Recent Onboardings -->
+            <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 overflow-hidden">
+                <div class="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-purple-500/5 to-pink-500/5 rounded-full blur-3xl"></div>
+                <div class="relative flex items-center justify-between mb-6">
+                    <div class="flex items-center">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 shadow-lg flex items-center justify-center mr-4">
+                            <i class="fas fa-user-plus text-white text-xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100">Recent Onboardings</h2>
+                            <p class="text-sm text-slate-600 dark:text-slate-400">Latest vendor registrations and assessments</p>
                         </div>
                     </div>
-                </template>
-            </div>
-
-            <!-- Empty State -->
-            <div x-show="!loading && recentVendors.length === 0" class="text-center py-12">
-                <div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
-                    <i class="fas fa-inbox text-slate-400 dark:text-slate-500 text-2xl"></i>
                 </div>
-                <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No recent vendors found</h3>
-                <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">Start by onboarding a new vendor</p>
-            </div>
 
-            <!-- Loading State - Skeleton -->
-            <div x-show="loading" class="space-y-4">
-                <template x-for="i in 3" :key="i">
-                    <div class="bg-white dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600 p-4">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center flex-1">
-                                <div class="w-10 h-10 rounded-lg skeleton mr-4"></div>
-                                <div class="flex-1">
-                                    <div class="h-4 skeleton rounded mb-2 w-3/4"></div>
-                                    <div class="h-3 skeleton rounded mb-1 w-1/2"></div>
-                                    <div class="h-3 skeleton rounded w-2/3"></div>
+                <div x-show="!loading && recentVendors.length > 0" class="relative space-y-4 max-h-96 overflow-y-auto">
+                    <template x-for="vendor in recentVendors" :key="vendor.id">
+                        <div class="relative bg-white/80 dark:bg-slate-700/80 backdrop-blur-sm rounded-xl border border-gray-200/50 dark:border-slate-600/50 p-4 hover:shadow-lg transition-all duration-200 card-hover">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center flex-1">
+                                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-900 to-purple-600 flex items-center justify-center mr-4">
+                                        <i class="fas fa-briefcase text-white"></i>
+                                    </div>
+                                    <div class="flex-1">
+                                        <h3 class="font-bold text-slate-900 dark:text-slate-100" x-text="vendor.company_name"></h3>
+                                        <p class="text-sm text-slate-600 dark:text-slate-400" x-text="(vendor.projects_detail && vendor.projects_detail.length) ? vendor.projects_detail.map(p => p.name).join(', ') : (vendor.project_name || '')"></p>
+                                        <p class="text-xs text-slate-500 dark:text-slate-500 mt-1">
+                                            Added: <span x-text="formatDate(vendor.created_at)"></span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center space-x-3">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold border"
+                                          :class="{
+                                              'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700': (vendor.questionnaire_status || vendor.status) === 'completed',
+                                              'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-700': (vendor.questionnaire_status || vendor.status) === 'pending',
+                                              'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-300 dark:border-blue-700': (vendor.questionnaire_status || vendor.status) === 'in_progress' || (vendor.questionnaire_status || vendor.status) === 'sent'
+                                          }"
+                                          x-text="vendor.questionnaire_status || vendor.status"></span>
+                                    <span class="text-xs text-slate-500 dark:text-slate-400">
+                                        Risk: <span class="font-semibold" x-text="vendor.risk_level"></span>
+                                    </span>
                                 </div>
                             </div>
-                            <div class="flex items-center space-x-3">
+                        </div>
+                    </template>
+                </div>
+                <div x-show="!loading && recentVendors.length === 0" class="text-center py-8">
+                    <div class="w-12 h-12 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-inbox text-slate-400 dark:text-slate-500 text-xl"></i>
+                    </div>
+                    <p class="text-sm text-slate-600 dark:text-slate-400">No recent vendors</p>
+                </div>
+                <div x-show="loading" class="space-y-4">
+                    <template x-for="i in 3" :key="i">
+                        <div class="bg-white dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600 p-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center flex-1">
+                                    <div class="w-10 h-10 rounded-lg skeleton mr-4"></div>
+                                    <div class="flex-1">
+                                        <div class="h-4 skeleton rounded mb-2 w-3/4"></div>
+                                        <div class="h-3 skeleton rounded mb-1 w-1/2"></div>
+                                    </div>
+                                </div>
                                 <div class="h-6 skeleton rounded-full w-20"></div>
-                                <div class="h-4 skeleton rounded w-16"></div>
                             </div>
                         </div>
-                    </div>
-                </template>
+                    </template>
+                </div>
+                <div class="relative mt-4 text-center">
+                    <a href="/dashboard/vendors/" class="inline-flex items-center px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-semibold rounded-xl shadow-lg hover:from-blue-700 hover:to-purple-700">View All Vendors <i class="fas fa-arrow-right ml-1"></i></a>
+                </div>
             </div>
 
-            <!-- View All Button -->
-            <div class="relative mt-6 text-center">
-                <a href="/dashboard/vendors/" class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-xl shadow-lg hover:from-blue-700 hover:to-purple-700 hover:shadow-xl transition-all duration-200">
-                    View All Vendors
-                    <i class="fas fa-arrow-right ml-2"></i>
-                </a>
+            <!-- RIGHT: Recent Approved + Recent Rejected -->
+            <div class="space-y-6">
+                <!-- Recent Approved Vendors (5) -->
+                <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 overflow-hidden">
+                    <div class="absolute top-0 right-0 w-48 h-48 bg-gradient-to-br from-emerald-500/5 to-teal-500/5 rounded-full blur-3xl"></div>
+                    <div class="relative flex items-center mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg flex items-center justify-center mr-3">
+                            <i class="fas fa-check-circle text-white"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">Recent Approved Vendors</h2>
+                            <p class="text-xs text-slate-600 dark:text-slate-400">Last 5 approved assessments</p>
+                        </div>
+                    </div>
+                    <div x-show="!loading && recentApproved.length > 0" class="relative space-y-3 max-h-52 overflow-y-auto">
+                        <template x-for="item in recentApproved" :key="item.id">
+                            <div class="relative bg-white/80 dark:bg-slate-700/80 backdrop-blur-sm rounded-xl border border-emerald-200/50 dark:border-emerald-800/50 p-3 hover:shadow-md transition-all duration-200">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center flex-1 min-w-0">
+                                        <div class="w-9 h-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center mr-3 flex-shrink-0">
+                                            <i class="fas fa-briefcase text-emerald-600 dark:text-emerald-400 text-sm"></i>
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <h3 class="font-semibold text-slate-900 dark:text-slate-100 truncate" x-text="item.vendor_name"></h3>
+                                            <p class="text-xs text-slate-600 dark:text-slate-400 truncate" x-text="item.assessment_title"></p>
+                                            <p class="text-xs text-slate-500 dark:text-slate-500 mt-0.5" x-show="item.project_name" x-text="'Project: ' + item.project_name"></p>
+                                            <p class="text-xs text-slate-500 dark:text-slate-500">Approved: <span x-text="formatDate(item.date)"></span></p>
+                                        </div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 flex-shrink-0 ml-2">Approved</span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                    <div x-show="!loading && recentApproved.length === 0" class="text-center py-6">
+                        <i class="fas fa-check-circle text-slate-300 dark:text-slate-600 text-2xl mb-2"></i>
+                        <p class="text-sm text-slate-600 dark:text-slate-400">No approved assessments yet</p>
+                    </div>
+                    <div x-show="loading" class="space-y-3">
+                        <template x-for="i in 2" :key="'ap-' + i">
+                            <div class="bg-white dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600 p-3">
+                                <div class="flex items-center"><div class="w-9 h-9 rounded-lg skeleton mr-3"></div><div class="flex-1"><div class="h-3 skeleton rounded mb-1 w-3/4"></div><div class="h-3 skeleton rounded w-1/2"></div></div></div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Recent Rejected Vendors (5) -->
+                <div class="relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-slate-700/50 p-6 overflow-hidden">
+                    <div class="absolute top-0 right-0 w-48 h-48 bg-gradient-to-br from-red-500/5 to-rose-500/5 rounded-full blur-3xl"></div>
+                    <div class="relative flex items-center mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-red-500 to-rose-500 shadow-lg flex items-center justify-center mr-3">
+                            <i class="fas fa-times-circle text-white"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">Recent Rejected Vendors</h2>
+                            <p class="text-xs text-slate-600 dark:text-slate-400">Last 5 rejected assessments</p>
+                        </div>
+                    </div>
+                    <div x-show="!loading && recentRejected.length > 0" class="relative space-y-3 max-h-52 overflow-y-auto">
+                        <template x-for="item in recentRejected" :key="item.id">
+                            <div class="relative bg-white/80 dark:bg-slate-700/80 backdrop-blur-sm rounded-xl border border-red-200/50 dark:border-red-800/50 p-3 hover:shadow-md transition-all duration-200">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center flex-1 min-w-0">
+                                        <div class="w-9 h-9 rounded-lg bg-red-100 dark:bg-red-900/40 flex items-center justify-center mr-3 flex-shrink-0">
+                                            <i class="fas fa-briefcase text-red-600 dark:text-red-400 text-sm"></i>
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <h3 class="font-semibold text-slate-900 dark:text-slate-100 truncate" x-text="item.vendor_name"></h3>
+                                            <p class="text-xs text-slate-600 dark:text-slate-400 truncate" x-text="item.assessment_title"></p>
+                                            <p class="text-xs text-slate-500 dark:text-slate-500 mt-0.5" x-show="item.project_name" x-text="'Project: ' + item.project_name"></p>
+                                            <p class="text-xs text-slate-500 dark:text-slate-500">Rejected: <span x-text="formatDate(item.date)"></span></p>
+                                        </div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-700 flex-shrink-0 ml-2">Rejected</span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                    <div x-show="!loading && recentRejected.length === 0" class="text-center py-6">
+                        <i class="fas fa-times-circle text-slate-300 dark:text-slate-600 text-2xl mb-2"></i>
+                        <p class="text-sm text-slate-600 dark:text-slate-400">No rejected assessments yet</p>
+                    </div>
+                    <div x-show="loading" class="space-y-3">
+                        <template x-for="i in 2" :key="'rej-' + i">
+                            <div class="bg-white dark:bg-slate-700 rounded-lg border border-gray-200 dark:border-slate-600 p-3">
+                                <div class="flex items-center"><div class="w-9 h-9 rounded-lg skeleton mr-3"></div><div class="flex-1"><div class="h-3 skeleton rounded mb-1 w-3/4"></div><div class="h-3 skeleton rounded w-1/2"></div></div></div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -325,18 +599,32 @@ window._dashboardCharts = {
 function dashboardHome() {
     return {
         loading: true,
+        questionsLoading: true,
         stats: {
             total_vendors: 0,
+            total_assessments: 0,
             pending_assessments: 0,
             completed_assessments: 0,
-            overdue_assessments: 0
+            overdue_assessments: 0,
+            completion_rate: 0,
+            vendors_growth: 0,
+            assessments_growth: 0,
+            scans_growth: 0
         },
         recentVendors: [],
+        recentApproved: [],
+        recentRejected: [],
+        questions: [],
+        topVendorsHasData: false,
+        lowestVendorsHasData: false,
         pollingInterval: null,
 
         async init() {
             // Load initial data
             await this.loadDashboardData();
+            
+            // Load questions
+            await this.loadQuestions();
             
             // Initialize charts after data is loaded
             await this.initCharts();
@@ -347,10 +635,84 @@ function dashboardHome() {
             }, 30000);
         },
         
+        getFrameworkDisplay(framework) {
+            const frameworkMap = {
+                'sbp': 'SBP Framework',
+                'iso27001': 'ISO 27001',
+                'iso27036_3': 'ISO 27036-3',
+                'nist800_53': 'NIST 800-53',
+                'nist800_171': 'NIST 800-171',
+                'gdpr': 'GDPR',
+                'pdpa': 'PDPA',
+                'custom': 'Custom'
+            };
+            return frameworkMap[framework] || framework || 'N/A';
+        },
+        
+        getCategoryDisplay(category) {
+            const categoryMap = {
+                'civil': 'Civil',
+                'information_security': 'Information Security',
+                'finance': 'Finance',
+                'hr': 'HR',
+                'custom': 'Custom'
+            };
+            return categoryMap[category] || category || 'N/A';
+        },
+        
+        async loadQuestions() {
+            this.questionsLoading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                // Fetch first 10 questions
+                const response = await fetch('/api/question-templates/setup-questions/?page=1&page_size=10', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    // Handle paginated response
+                    this.questions = data.results || data || [];
+                } else {
+                    this.questions = [];
+                }
+            } catch (error) {
+                console.error('Error loading questions:', error);
+                this.questions = [];
+            } finally {
+                this.questionsLoading = false;
+            }
+        },
+        
         formatDate(dateString) {
             if (!dateString) return '';
             const date = new Date(dateString);
             return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+        },
+
+        completionRateValue() {
+            const total = Number(this.stats.total_assessments) || 0;
+            if (!total) return 0;
+            const completed = Number(this.stats.completed_assessments) || 0;
+            const apiRate = typeof this.stats.completion_rate === 'number' ? this.stats.completion_rate : null;
+            const rate = apiRate !== null ? apiRate : (completed / total) * 100;
+            return Math.max(0, Math.min(100, Math.round(rate * 10) / 10));
+        },
+
+        completionRateLabel() {
+            const total = Number(this.stats.total_assessments) || 0;
+            if (!total) return '0% completion rate';
+            const rate = this.completionRateValue();
+            return `${rate.toFixed(1)}% completion rate`;
+        },
+
+        completionRateClass() {
+            const total = Number(this.stats.total_assessments) || 0;
+            if (!total) return 'text-slate-500 dark:text-slate-400';
+            const rate = this.completionRateValue();
+            if (rate >= 80) return 'text-emerald-600 dark:text-emerald-400';
+            if (rate >= 50) return 'text-amber-600 dark:text-amber-400';
+            return 'text-red-600 dark:text-red-400';
         },
 
         async loadDashboardData() {
@@ -372,10 +734,34 @@ function dashboardHome() {
                 });
                 if (chartsResponse.ok) {
                     const chartsData = await chartsResponse.json();
+                    
+                    // Check if charts have data - must have both labels and data with actual values
+                    if (chartsData.top_vendors_chart) {
+                        const hasLabels = chartsData.top_vendors_chart.labels && chartsData.top_vendors_chart.labels.length > 0;
+                        const hasData = chartsData.top_vendors_chart.data && chartsData.top_vendors_chart.data.length > 0 && 
+                                       chartsData.top_vendors_chart.data.some(d => d != null && d > 0);
+                        this.topVendorsHasData = hasLabels && hasData;
+                    } else {
+                        this.topVendorsHasData = false;
+                    }
+                    
+                    if (chartsData.lowest_vendors_chart) {
+                        const hasLabels = chartsData.lowest_vendors_chart.labels && chartsData.lowest_vendors_chart.labels.length > 0;
+                        const hasData = chartsData.lowest_vendors_chart.data && chartsData.lowest_vendors_chart.data.length > 0 && 
+                                       chartsData.lowest_vendors_chart.data.some(d => d != null && d > 0);
+                        this.lowestVendorsHasData = hasLabels && hasData;
+                    } else {
+                        this.lowestVendorsHasData = false;
+                    }
+                    
                     // Only update if charts have been initialized
                     if (window._dashboardCharts.initialized) {
                         this.updateChartsData(chartsData);
                     }
+                } else {
+                    // If API call fails, show buttons
+                    this.topVendorsHasData = false;
+                    this.lowestVendorsHasData = false;
                 }
 
                 // Load recent vendors
@@ -386,6 +772,19 @@ function dashboardHome() {
                     this.recentVendors = await vendorsResponse.json();
                 } else {
                     this.recentVendors = [];
+                }
+
+                // Load recent approved and rejected (5 each)
+                const approvedRejectedResponse = await fetch('/api/dashboard/recent-approved-rejected/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (approvedRejectedResponse.ok) {
+                    const data = await approvedRejectedResponse.json();
+                    this.recentApproved = data.recent_approved || [];
+                    this.recentRejected = data.recent_rejected || [];
+                } else {
+                    this.recentApproved = [];
+                    this.recentRejected = [];
                 }
 
             } catch (error) {
@@ -426,6 +825,14 @@ function dashboardHome() {
                 if (chartsData.top_vendors_chart.data) {
                     charts.topVendorsChart.data.datasets[0].data = chartsData.top_vendors_chart.data;
                 }
+                // Update hasData flag - must have both labels and data with actual values
+                const hasLabels = chartsData.top_vendors_chart.labels && chartsData.top_vendors_chart.labels.length > 0;
+                const hasData = chartsData.top_vendors_chart.data && chartsData.top_vendors_chart.data.length > 0 && 
+                               chartsData.top_vendors_chart.data.some(d => d != null && d > 0);
+                this.topVendorsHasData = hasLabels && hasData;
+            } else if (charts.topVendorsChart) {
+                // Chart exists but no data provided
+                this.topVendorsHasData = false;
             }
             
             // Lowest Vendors Chart
@@ -436,6 +843,14 @@ function dashboardHome() {
                 if (chartsData.lowest_vendors_chart.data) {
                     charts.lowestVendorsChart.data.datasets[0].data = chartsData.lowest_vendors_chart.data;
                 }
+                // Update hasData flag - must have both labels and data with actual values
+                const hasLabels = chartsData.lowest_vendors_chart.labels && chartsData.lowest_vendors_chart.labels.length > 0;
+                const hasData = chartsData.lowest_vendors_chart.data && chartsData.lowest_vendors_chart.data.length > 0 && 
+                               chartsData.lowest_vendors_chart.data.some(d => d != null && d > 0);
+                this.lowestVendorsHasData = hasLabels && hasData;
+            } else if (charts.lowestVendorsChart) {
+                // Chart exists but no data provided
+                this.lowestVendorsHasData = false;
             }
         },
 
@@ -486,12 +901,24 @@ function dashboardHome() {
                             labels: data.top_vendors_chart.labels || [],
                             data: data.top_vendors_chart.data || []
                         };
+                        // Check if top vendors chart has data - must have both labels and data with actual values
+                        const hasLabels = chartData.topVendors.labels.length > 0;
+                        const hasData = chartData.topVendors.data.length > 0 && chartData.topVendors.data.some(d => d != null && d > 0);
+                        this.topVendorsHasData = hasLabels && hasData;
+                    } else {
+                        this.topVendorsHasData = false;
                     }
                     if (data.lowest_vendors_chart) {
                         chartData.lowestVendors = {
                             labels: data.lowest_vendors_chart.labels || [],
                             data: data.lowest_vendors_chart.data || []
                         };
+                        // Check if lowest vendors chart has data - must have both labels and data with actual values
+                        const hasLabels = chartData.lowestVendors.labels.length > 0;
+                        const hasData = chartData.lowestVendors.data.length > 0 && chartData.lowestVendors.data.some(d => d != null && d > 0);
+                        this.lowestVendorsHasData = hasLabels && hasData;
+                    } else {
+                        this.lowestVendorsHasData = false;
                     }
                 }
             } catch (error) {

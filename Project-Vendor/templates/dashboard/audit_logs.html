@@ -1,0 +1,586 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Audit Logs - Vendor Assessment{% endblock %}
+
+{% block extra_head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+    body {
+        font-family: 'Inter', sans-serif;
+    }
+    [x-cloak] { display: none !important; }
+</style>
+{% endblock %}
+
+{% block dashboard_content %}
+<div x-data="auditLogs()" class="space-y-6">
+    <!-- Page Header -->
+    <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6 overflow-hidden">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <!-- Icon -->
+                <div class="flex-shrink-0 inline-flex items-center justify-center w-14 h-14 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 shadow-md">
+                    <i class="fas fa-history text-white text-xl"></i>
+                </div>
+                
+                <!-- Title and subtitle -->
+                <div class="flex-1 min-w-0">
+                    <h1 class="text-2xl font-bold text-slate-900 dark:text-white mb-1">
+                        Audit Logs
+                    </h1>
+                    <p class="text-sm text-slate-600 dark:text-slate-400">
+                        Track all user actions and system events
+                    </p>
+                </div>
+            </div>
+            
+            <!-- Export Button -->
+            <button @click="exportLogs()" 
+                    class="px-4 py-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-lg hover:from-indigo-600 hover:to-purple-700 transition-all duration-200 shadow-md">
+                <i class="fas fa-download mr-2"></i>
+                Export CSV
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters Section -->
+    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <!-- Action Type Filter -->
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Action Type</label>
+                <select x-model="filters.action_type" 
+                        @change="loadLogs()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                    <option value="">All Actions</option>
+                    <template x-for="[value, label] in Object.entries(actionTypes)">
+                        <option :value="value" x-text="label"></option>
+                    </template>
+                </select>
+            </div>
+            
+            <!-- Date Range Filter -->
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Time Period</label>
+                <select x-model="filters.days" 
+                        @change="loadLogs()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                    <option value="7">Last 7 days</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                    <option value="365">Last year</option>
+                    <option value="">All time</option>
+                </select>
+            </div>
+            
+            <!-- Search Filter -->
+            <div>
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Search</label>
+                <input type="text" 
+                       x-model="filters.search" 
+                       @input.debounce.500ms="loadLogs()"
+                       placeholder="Search by user, description..."
+                       class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+            </div>
+            
+            <!-- User Filter (for super admin) -->
+            <div x-show="userRole === 'super_admin'">
+                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Organization</label>
+                <select x-model="filters.organization_id" 
+                        @change="loadLogs()"
+                        class="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                    <option value="">All Organizations</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Total Logs</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.total_logs || 0">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Today</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.today_logs || 0">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">This Week</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.week_logs || 0">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 p-6">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Unique Users</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white" x-text="stats.unique_users || 0">0</p>
+        </div>
+    </div>
+
+    <!-- Logs Table -->
+    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+        <!-- Table Header -->
+        <div class="px-6 py-4 border-b border-gray-200 dark:border-slate-700">
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Activity Log</h2>
+        </div>
+        
+        <!-- Loading State -->
+        <div x-show="loading" class="p-12 text-center">
+            <i class="fas fa-spinner fa-spin text-4xl text-indigo-500 mb-4"></i>
+            <p class="text-slate-600 dark:text-slate-400">Loading logs...</p>
+        </div>
+        
+        <!-- Table Content -->
+        <div x-show="!loading" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                <thead class="bg-gray-50 dark:bg-slate-900">
+                    <tr>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">When</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">User ID</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">User Name</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Operation</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Description</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">IP Address</th>
+                        <th class="px-6 py-4 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Details</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-200 dark:divide-slate-700">
+                    <template x-for="log in logs" :key="log.id">
+                        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                            <!-- When (Timestamp) -->
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm text-slate-900 dark:text-white font-medium" x-text="formatDateTime(log.timestamp)"></div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400" x-text="formatTimeAgo(log.timestamp)"></div>
+                            </td>
+                            
+                            <!-- User ID -->
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="text-sm font-mono text-slate-600 dark:text-slate-400" x-text="log.user_details?.id || 'N/A'"></span>
+                            </td>
+                            
+                            <!-- User Name -->
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="flex items-center">
+                                    <div class="flex-shrink-0 h-8 w-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs font-semibold">
+                                        <span x-text="getInitials(log.user_details?.full_name || 'System')"></span>
+                                    </div>
+                                    <div class="ml-3">
+                                        <div class="text-sm font-medium text-slate-900 dark:text-white" x-text="log.user_details?.full_name || 'System'"></div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400" x-text="log.user_details?.email || ''"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            
+                            <!-- Operation (What) -->
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full"
+                                      :class="getActionBadgeClass(log.action_type)">
+                                    <i :class="getActionIcon(log.action_type)" class="mr-1"></i>
+                                    <span x-text="actionTypes[log.action_type] || log.action_type"></span>
+                                </span>
+                            </td>
+                            
+                            <!-- Description -->
+                            <td class="px-6 py-4">
+                                <div class="text-sm text-slate-900 dark:text-white" x-text="log.action_description"></div>
+                            </td>
+                            
+                            <!-- IP Address -->
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="text-sm font-mono text-slate-600 dark:text-slate-400" x-text="log.ip_address || '-'"></span>
+                            </td>
+                            
+                            <!-- Details Button -->
+                            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                <button @click="showDetails(log)" 
+                                        class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            
+            <!-- Empty State -->
+            <div x-show="!loading && logs.length === 0" class="p-12 text-center">
+                <i class="fas fa-inbox text-4xl text-slate-400 mb-4"></i>
+                <p class="text-slate-600 dark:text-slate-400">No logs found</p>
+            </div>
+        </div>
+        
+        <!-- Pagination -->
+        <div x-show="!loading && logs.length > 0" class="px-6 py-4 border-t border-gray-200 dark:border-slate-700 flex items-center justify-between">
+            <div class="text-sm text-slate-600 dark:text-slate-400">
+                Showing <span x-text="logs.length"></span> logs
+            </div>
+        </div>
+    </div>
+
+    <!-- Details Modal - Simple Card Popup -->
+    <div x-show="showDetailsModal" 
+         x-cloak
+         @click.self="showDetailsModal = false"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4"
+         style="display: none; background-color: rgba(0, 0, 0, 0.5);">
+        
+        <!-- Simple Card -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+             @click.stop>
+            <!-- Card Header -->
+            <div class="sticky top-0 bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 px-6 py-4 flex items-center justify-between">
+                <h3 class="text-xl font-bold text-slate-900 dark:text-white">Log Details</h3>
+                <button @click="showDetailsModal = false" 
+                        class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <!-- Card Body -->
+            <div class="px-6 py-6 space-y-6">
+                <!-- User Information Section -->
+                <div class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4">
+                    <h4 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 uppercase tracking-wide">User Information</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">User ID</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white font-mono" 
+                               x-text="selectedLog?.user_details?.id || 'N/A'"></p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">User Name</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white" 
+                               x-text="selectedLog?.user_details?.full_name || 'System'"></p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Email</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white" 
+                               x-text="selectedLog?.user_details?.email || 'N/A'"></p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Role</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white" 
+                               x-text="selectedLog?.user_details?.role || 'N/A'"></p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Action Information Section -->
+                <div class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4">
+                    <h4 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 uppercase tracking-wide">Action Information</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Operation</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white" 
+                               x-text="selectedLog ? (actionTypes[selectedLog.action_type] || selectedLog.action_type) : 'N/A'"></p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Timestamp</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white" 
+                               x-text="selectedLog ? formatDateTime(selectedLog.timestamp) : 'N/A'"></p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Description</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white break-words" 
+                               x-text="selectedLog?.action_description || 'N/A'"></p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Request Information Section -->
+                <div class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4">
+                    <h4 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 uppercase tracking-wide">Request Information</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">IP Address</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white font-mono" 
+                               x-text="selectedLog?.ip_address || 'N/A'"></p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Request Method</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white" 
+                               x-text="selectedLog?.request_method || 'N/A'"></p>
+                        </div>
+                        <div x-show="selectedLog?.request_path" class="md:col-span-2">
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Request Path</p>
+                            <p class="text-sm font-medium text-slate-900 dark:text-white font-mono break-all" 
+                               x-text="selectedLog?.request_path || 'N/A'"></p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Changes Section (if available) -->
+                <div x-show="selectedLog?.changes && Object.keys(selectedLog.changes).length > 0" 
+                     class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4">
+                    <h4 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 uppercase tracking-wide">Changes</h4>
+                    <pre class="text-xs bg-white dark:bg-slate-800 p-3 rounded border border-slate-200 dark:border-slate-700 overflow-x-auto" 
+                         x-text="JSON.stringify(selectedLog.changes, null, 2)"></pre>
+                </div>
+                
+                <!-- Metadata Section (if available) -->
+                <div x-show="selectedLog?.metadata && Object.keys(selectedLog.metadata).length > 0" 
+                     class="bg-slate-50 dark:bg-slate-900 rounded-lg p-4">
+                    <h4 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 uppercase tracking-wide">Additional Metadata</h4>
+                    <pre class="text-xs bg-white dark:bg-slate-800 p-3 rounded border border-slate-200 dark:border-slate-700 overflow-x-auto" 
+                         x-text="JSON.stringify(selectedLog.metadata, null, 2)"></pre>
+                </div>
+            </div>
+            
+            <!-- Card Footer -->
+            <div class="sticky bottom-0 bg-gray-50 dark:bg-slate-900 border-t border-gray-200 dark:border-slate-700 px-6 py-4 flex justify-end">
+                <button @click="showDetailsModal = false" 
+                        class="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors font-medium">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function auditLogs() {
+    return {
+        logs: [],
+        loading: false,
+        showDetailsModal: false,
+        selectedLog: null,
+        userRole: '',
+        stats: {
+            total_logs: 0,
+            today_logs: 0,
+            week_logs: 0,
+            unique_users: 0
+        },
+        filters: {
+            action_type: '',
+            days: 30,
+            search: '',
+            organization_id: ''
+        },
+        actionTypes: {
+            'login': 'Login',
+            'logout': 'Logout',
+            'login_failed': 'Login Failed',
+            'password_reset': 'Password Reset',
+            'password_change': 'Password Change',
+            'vendor_create': 'Vendor Created',
+            'vendor_update': 'Vendor Updated',
+            'vendor_delete': 'Vendor Deleted',
+            'vendor_view': 'Vendor Viewed',
+            'poc_create': 'POC Created',
+            'poc_update': 'POC Updated',
+            'poc_delete': 'POC Deleted',
+            'questionnaire_create': 'Questionnaire Created',
+            'questionnaire_send': 'Questionnaire Sent',
+            'questionnaire_update': 'Questionnaire Updated',
+            'questionnaire_delete': 'Questionnaire Deleted',
+            'scan_initiate': 'Scan Initiated',
+            'scan_complete': 'Scan Completed',
+            'scan_failed': 'Scan Failed',
+            'user_create': 'User Created',
+            'user_update': 'User Updated',
+            'user_delete': 'User Deleted',
+            'user_invite': 'User Invited',
+            'organization_create': 'Organization Created',
+            'organization_update': 'Organization Updated',
+            'organization_delete': 'Organization Deleted',
+            'template_create': 'Questionnaire Created',
+            'template_update': 'Questionnaire Updated',
+            'template_delete': 'Questionnaire Deleted',
+            'template_generate_ai': 'AI Questionnaire Generated',
+            'settings_update': 'Settings Updated'
+        },
+        
+        async init() {
+            await this.loadUserInfo();
+            await this.loadLogs();
+            await this.loadStats();
+        },
+        
+        async loadUserInfo() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/auth/user/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const user = await response.json();
+                    this.userRole = user.role || '';
+                }
+            } catch (error) {
+                console.error('Error loading user info:', error);
+            }
+        },
+        
+        async loadLogs() {
+            this.loading = true;
+            try {
+                const token = localStorage.getItem('access_token');
+                const params = new URLSearchParams();
+                
+                if (this.filters.action_type) params.append('action_type', this.filters.action_type);
+                if (this.filters.days) params.append('days', this.filters.days);
+                if (this.filters.search) params.append('search', this.filters.search);
+                if (this.filters.organization_id) params.append('organization_id', this.filters.organization_id);
+                
+                const response = await fetch(`/api/audit-logs/?${params}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    this.logs = Array.isArray(data) ? data : (data.results || data.logs || []);
+                } else if (response.status === 401) {
+                    window.location.href = '/login/';
+                } else if (response.status === 403) {
+                    // User doesn't have permission - redirect or show message
+                    this.logs = [];
+                    alert('You do not have permission to view audit logs. Only organization admins and super admins can access this page.');
+                    window.location.href = '/dashboard/';
+                }
+            } catch (error) {
+                console.error('Error loading logs:', error);
+                this.logs = [];
+            } finally {
+                this.loading = false;
+            }
+        },
+        
+        async loadStats() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const response = await fetch('/api/audit-logs/statistics/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    this.stats = {
+                        total_logs: data.total_logs || 0,
+                        today_logs: data.today_logs || 0,
+                        week_logs: data.week_logs || 0,
+                        unique_users: data.unique_users || 0
+                    };
+                }
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        },
+        
+        formatDateTime(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        },
+        
+        formatTimeAgo(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffMs = now - date;
+            const diffMins = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMs / 3600000);
+            const diffDays = Math.floor(diffMs / 86400000);
+            
+            if (diffMins < 1) return 'Just now';
+            if (diffMins < 60) return `${diffMins} minute${diffMins > 1 ? 's' : ''} ago`;
+            if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+            if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+            return date.toLocaleDateString();
+        },
+        
+        getInitials(name) {
+            if (!name) return 'S';
+            const parts = name.split(' ');
+            if (parts.length >= 2) {
+                return (parts[0][0] + parts[1][0]).toUpperCase();
+            }
+            return name.substring(0, 2).toUpperCase();
+        },
+        
+        getActionBadgeClass(actionType) {
+            const classes = {
+                'login': 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+                'logout': 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
+                'login_failed': 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+                'vendor_create': 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
+                'vendor_update': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
+                'vendor_delete': 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+                'questionnaire_send': 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
+                'questionnaire_create': 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
+                'scan_initiate': 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
+                'user_create': 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200',
+                'poc_create': 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-200',
+                'poc_update': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
+                'poc_delete': 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+            };
+            return classes[actionType] || 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-200';
+        },
+        
+        getActionIcon(actionType) {
+            const icons = {
+                'login': 'fas fa-sign-in-alt',
+                'logout': 'fas fa-sign-out-alt',
+                'login_failed': 'fas fa-times-circle',
+                'vendor_create': 'fas fa-plus-circle',
+                'vendor_update': 'fas fa-edit',
+                'vendor_delete': 'fas fa-trash',
+                'questionnaire_send': 'fas fa-paper-plane',
+                'questionnaire_create': 'fas fa-file-alt',
+                'scan_initiate': 'fas fa-shield-alt',
+                'user_create': 'fas fa-user-plus',
+                'poc_create': 'fas fa-user-plus',
+                'poc_update': 'fas fa-user-edit',
+                'poc_delete': 'fas fa-user-minus',
+            };
+            return icons[actionType] || 'fas fa-circle';
+        },
+        
+        showDetails(log) {
+            if (!log) return;
+            this.selectedLog = log;
+            this.showDetailsModal = true;
+        },
+        
+        async exportLogs() {
+            try {
+                const token = localStorage.getItem('access_token');
+                const params = new URLSearchParams(this.filters);
+                
+                const response = await fetch(`/api/audit-logs/export/?${params}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `audit-logs-${new Date().toISOString().split('T')[0]}.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                } else {
+                    alert('Failed to export logs');
+                }
+            } catch (error) {
+                console.error('Error exporting logs:', error);
+                alert('Failed to export logs');
+            }
+        }
+    };
+}
+</script>
+{% endblock %}
+
+

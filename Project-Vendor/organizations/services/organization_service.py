@@ -2,6 +2,7 @@
 Organization service for business logic.
 """
 from typing import Dict, Any, Optional
+from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 from django.conf import settings
@@ -32,8 +33,26 @@ class OrganizationService:
         if not name:
             raise ValidationError('Organization name is required.')
         
-        if Organization.objects.filter(name=name).exists():
-            raise ValidationError(f'Organization with name "{name}" already exists.')
+        # Check for existing organization with same name (case-insensitive)
+        name_exists = Organization.objects.filter(name__iexact=name).exists()
+        
+        # Check for existing organization with same email (if email provided, case-insensitive)
+        email_exists = False
+        if poc_email:
+            email_exists = Organization.objects.filter(invitation_email__iexact=poc_email).exists()
+        
+        # Build comprehensive error message
+        errors = []
+        if name_exists:
+            errors.append(f'An organization with the name "{name}" already exists. Please choose a different name.')
+        if email_exists:
+            errors.append(f'An organization with the email "{poc_email}" already exists. Please use a different email address.')
+        
+        if errors:
+            error_message = ' '.join(errors)
+            if len(errors) > 1:
+                error_message = ' '.join(errors) + ' Please change the name, email, or both.'
+            raise ValidationError(error_message)
         
         organization = Organization.objects.create(
             name=name,
@@ -46,6 +65,16 @@ class OrganizationService:
         if poc_email:
             organization.generate_invitation_token()
             organization.invitation_sent_at = timezone.now()
+            
+            # Set expiration time (default 8 hours if not provided)
+            expiration_hours = data.get('invitation_expiration_hours', 8)
+            # Ensure it's an integer
+            try:
+                expiration_hours = int(expiration_hours) if expiration_hours else 8
+            except (ValueError, TypeError):
+                expiration_hours = 8
+            organization.invitation_expires_at = timezone.now() + timedelta(hours=expiration_hours)
+            
             organization.save()
             
             # Send invitation email
@@ -73,9 +102,9 @@ class OrganizationService:
         
         if 'name' in data:
             name = data['name'].strip()
-            if name and name != organization.name:
-                if Organization.objects.filter(name=name).exclude(id=organization_id).exists():
-                    raise ValidationError(f'Organization with name "{name}" already exists.')
+            if name and name.lower() != organization.name.lower():
+                if Organization.objects.filter(name__iexact=name).exclude(id=organization_id).exists():
+                    raise ValidationError(f'An organization with the name "{name}" already exists. Please choose a different name.')
                 organization.name = name
         
         if 'description' in data:
@@ -83,9 +112,51 @@ class OrganizationService:
         
         if 'invitation_email' in data:
             poc_email = data.get('invitation_email', '').strip()
+            old_email = organization.invitation_email
+            
+            # Check for email uniqueness if email is being changed (case-insensitive)
+            if poc_email and poc_email.lower() != (old_email or '').lower():
+                if Organization.objects.filter(invitation_email__iexact=poc_email).exclude(id=organization_id).exists():
+                    raise ValidationError(f'An organization with the email "{poc_email}" already exists. Please use a different email address.')
+            
             organization.invitation_email = poc_email if poc_email else None
+            # If invitation email is being updated, regenerate token and expiration
+            if poc_email and poc_email != old_email:
+                organization.generate_invitation_token()
+                organization.invitation_sent_at = timezone.now()
+                # Set expiration time (default 8 hours if not provided)
+                expiration_hours = data.get('invitation_expiration_hours', 8)
+                # Ensure it's an integer
+                try:
+                    expiration_hours = int(expiration_hours) if expiration_hours else 8
+                except (ValueError, TypeError):
+                    expiration_hours = 8
+                organization.invitation_expires_at = timezone.now() + timedelta(hours=expiration_hours)
+        
+        # Allow updating expiration hours separately (when invitation token exists)
+        if 'invitation_expiration_hours' in data and organization.invitation_token:
+            expiration_hours = data.get('invitation_expiration_hours')
+            # Ensure it's an integer
+            try:
+                expiration_hours = int(expiration_hours) if expiration_hours else None
+            except (ValueError, TypeError):
+                expiration_hours = None
+            if expiration_hours and expiration_hours > 0:
+                # Update expiration based on current time or invitation_sent_at
+                base_time = organization.invitation_sent_at if organization.invitation_sent_at else timezone.now()
+                organization.invitation_expires_at = base_time + timedelta(hours=expiration_hours)
         
         if 'is_active' in data:
+            # If organization is being deactivated (transitioning from active to inactive),
+            # deactivate all its users
+            if organization.is_active and not data['is_active']:
+                from users.models import User
+                User.objects.filter(organization=organization).update(is_active=False)
+            # If organization is being reactivated (transitioning from inactive to active),
+            # reactivate all its users
+            elif not organization.is_active and data['is_active']:
+                from users.models import User
+                User.objects.filter(organization=organization).update(is_active=True)
             organization.is_active = data['is_active']
         
         organization.save()
@@ -127,7 +198,7 @@ class OrganizationService:
     @transaction.atomic
     def delete_organization(organization_id: int) -> bool:
         """
-        Delete an organization.
+        Delete an organization and all its users.
         
         Args:
             organization_id: Organization ID
@@ -137,6 +208,12 @@ class OrganizationService:
         """
         try:
             organization = Organization.objects.get(id=organization_id)
+            
+            # Delete all users belonging to this organization
+            from users.models import User
+            User.objects.filter(organization=organization).delete()
+            
+            # Delete the organization
             organization.delete()
             return True
         except Organization.DoesNotExist:
@@ -158,14 +235,28 @@ class OrganizationService:
         # Extract username from email (part before @)
         username = poc_email.split('@')[0] if '@' in poc_email else poc_email
         
+        # Format expiration date for email
+        expiration_date = None
+        if organization.invitation_expires_at:
+            expiration_date = organization.invitation_expires_at.strftime('%B %d, %Y at %I:%M %p')
+        
         context = {
             'organization_name': organization.name,
             'poc_email': poc_email,
             'username': username,
             'invitation_url': invitation_url,
+            'expiration_date': expiration_date,
         }
         
         subject = f"Organization Invitation: {organization.name}"
+        
+        # Build expiration message
+        expiration_message_html = ""
+        expiration_message_text = ""
+        if expiration_date:
+            expiration_message_html = f'<p><strong>Important:</strong> This invitation link will expire on {expiration_date}.</p>'
+            expiration_message_text = f'Important: This invitation link will expire on {expiration_date}.'
+        
         body_html = f"""
         <html>
         <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
@@ -191,7 +282,8 @@ class OrganizationService:
                     <li>At least one special character</li>
                     <li>At least one capital letter</li>
                 </ul>
-                <p>If you have any questions, please contact us.</p>
+                {expiration_message_html}
+                <p>If you have any questions, please contact us at <a href="mailto:support@cixocean.com">support@cixocean.com</a>.</p>
                 <p>Best regards,<br>Vendor Assessment Platform</p>
             </div>
         </body>
@@ -214,7 +306,9 @@ class OrganizationService:
         - At least one special character
         - At least one capital letter
         
-        If you have any questions, please contact us.
+        {expiration_message_text}
+        
+        If you have any questions, please contact us at support@cixocean.com.
         
         Best regards,
         Vendor Assessment Platform

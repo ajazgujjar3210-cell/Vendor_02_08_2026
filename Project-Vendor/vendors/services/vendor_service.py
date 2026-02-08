@@ -9,6 +9,7 @@ from datetime import datetime
 from vendors.models import Vendor, VendorPOC
 from organizations.models import Organization
 from users.models import User
+from assessments.models import Project
 from core.utils.exceptions import ValidationError, NotFoundError
 from core.services.scoring_service import ScoringService
 
@@ -95,10 +96,11 @@ class VendorService:
                     field_requirements = {}
                 
                 # Prepare vendor data - use data as-is since serializer already validated
-                # Handle projects array - if provided, use it; otherwise create from project_name
+                # Handle projects: project_ids (list of Project ids) or projects (list of names)
                 projects = data.get('projects', [])
                 if not projects and data.get('project_name'):
                     projects = [data.get('project_name')]
+                project_ids = data.get('project_ids') or []
                 
                 vendor = Vendor.objects.create(
                     organization=organization,
@@ -120,6 +122,33 @@ class VendorService:
                     created_by=created_by
                 )
                 
+                # Set projects_m2m: prefer project_ids; else get_or_create from projects (names)
+                if project_ids:
+                    valid_ids = list(Project.objects.filter(
+                        id__in=project_ids,
+                        organization=organization
+                    ).values_list('id', flat=True))
+                    vendor.projects_m2m.set(valid_ids)
+                    if valid_ids:
+                        first = Project.objects.get(id=valid_ids[0])
+                        vendor.project_name = first.name
+                        vendor.projects = list(Project.objects.filter(id__in=valid_ids).values_list('name', flat=True))
+                        vendor.save(update_fields=['project_name', 'projects'])
+                elif projects:
+                    for name in projects:
+                        if name and isinstance(name, str) and name.strip():
+                            proj, _ = Project.objects.get_or_create(
+                                organization=organization,
+                                name=name.strip(),
+                                defaults={'description': ''}
+                            )
+                            vendor.projects_m2m.add(proj)
+                    if vendor.projects_m2m.exists():
+                        names = list(vendor.projects_m2m.values_list('name', flat=True))
+                        vendor.project_name = names[0] if names else ''
+                        vendor.projects = names
+                        vendor.save(update_fields=['project_name', 'projects'])
+                
                 # Create primary POC
                 VendorPOC.objects.create(
                     vendor=vendor,
@@ -128,6 +157,13 @@ class VendorService:
                     is_primary=True,
                     is_active=True
                 )
+                
+                # Invalidate dashboard cache for the organization
+                try:
+                    from core.cache_utils import invalidate_dashboard_cache
+                    invalidate_dashboard_cache(organization_id=organization.id)
+                except Exception:
+                    pass  # Don't break vendor creation if cache invalidation fails
                 
                 return vendor
                 
@@ -171,7 +207,7 @@ class VendorService:
         except Vendor.DoesNotExist:
             raise NotFoundError(f'Vendor with id {vendor_id} not found.')
         
-        # Update fields
+        # Update fields (exclude project_ids - handled below)
         updatable_fields = [
             'company_name', 'domain_name', 'company_website',
             'contact_person_name', 'contact_person_email',
@@ -183,6 +219,44 @@ class VendorService:
         for field in updatable_fields:
             if field in data:
                 setattr(vendor, field, data[field])
+        
+        # Handle project_ids: set projects_m2m and sync project_name/projects
+        # When project_ids is empty list, do NOT clear existing (e.g. POC-only edit sent [] by mistake)
+        if 'project_ids' in data:
+            project_ids = data['project_ids'] or []
+            if project_ids:
+                valid_ids = list(Project.objects.filter(
+                    id__in=project_ids,
+                    organization=vendor.organization
+                ).values_list('id', flat=True))
+                vendor.projects_m2m.set(valid_ids)
+                if valid_ids:
+                    first = Project.objects.get(id=valid_ids[0])
+                    vendor.project_name = first.name
+                    vendor.projects = list(Project.objects.filter(id__in=valid_ids).values_list('name', flat=True))
+                else:
+                    vendor.project_name = ''
+                    vendor.projects = []
+                vendor.save(update_fields=['project_name', 'projects'])
+            # else: project_ids is [] — preserve existing projects_m2m and project_name (do not clear)
+        elif 'projects' in data and isinstance(data['projects'], list):
+            vendor.projects_m2m.clear()
+            for name in data['projects']:
+                if name and isinstance(name, str) and name.strip():
+                    proj, _ = Project.objects.get_or_create(
+                        organization=vendor.organization,
+                        name=name.strip(),
+                        defaults={'description': ''}
+                    )
+                    vendor.projects_m2m.add(proj)
+            if vendor.projects_m2m.exists():
+                names = list(vendor.projects_m2m.values_list('name', flat=True))
+                vendor.project_name = names[0] if names else ''
+                vendor.projects = names
+            else:
+                vendor.project_name = ''
+                vendor.projects = []
+            vendor.save(update_fields=['project_name', 'projects'])
         
         # Handle assessment_deadline separately (can be None)
         if 'assessment_deadline' in data:

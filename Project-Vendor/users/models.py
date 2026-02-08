@@ -21,7 +21,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     ]
     
     username = models.CharField(max_length=150, unique=True)
-    email = models.EmailField(unique=True)
+    email = models.EmailField()  # Unique per organization, not globally
     first_name = models.CharField(max_length=30, blank=True)
     last_name = models.CharField(max_length=30, blank=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='simple_user')
@@ -65,6 +65,13 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     password_reset_token_expires_at = models.DateTimeField(null=True, blank=True)
     
+    # Email change fields
+    pending_email = models.EmailField(
+        null=True,
+        blank=True,
+        help_text='Pending email address for email change (set when email change is initiated)'
+    )
+    
     objects = UserManager()
     
     USERNAME_FIELD = 'username'
@@ -75,6 +82,15 @@ class User(AbstractBaseUser, PermissionsMixin):
         indexes = [
             models.Index(fields=['email']),
             models.Index(fields=['organization', 'role']),
+        ]
+        constraints = [
+            # Email must be unique per organization
+            # Note: For users without organization (organization=None), 
+            # email uniqueness is enforced in application logic
+            models.UniqueConstraint(
+                fields=['email', 'organization'],
+                name='unique_email_per_organization'
+            ),
         ]
     
     def __str__(self):

@@ -32,7 +32,7 @@ class QuestionnaireReportService:
         """
         try:
             questionnaire = Questionnaire.objects.select_related(
-                'vendor'
+                'vendor', 'project'
             ).prefetch_related(
                 'questions__question',
                 'responses__question'
@@ -111,10 +111,22 @@ class QuestionnaireReportService:
         elements.append(Paragraph("Overview", heading_style))
         elements.append(Spacer(1, 0.1*inch))
         
+        # Project display: from project FK or project_name
+        project_display = (questionnaire.project.name if questionnaire.project else questionnaire.project_name) or 'N/A'
+        # Assessment type display
+        type_display = questionnaire.get_assessment_type_display() if questionnaire.assessment_type else 'N/A'
+        # Assessment scope: map codes to labels
+        scope_codes = questionnaire.assessment_scope or []
+        scope_labels = [dict(Questionnaire.ASSESSMENT_SCOPE_CHOICES).get(c, c) for c in scope_codes]
+        scope_display = ', '.join(scope_labels) if scope_labels else 'N/A'
+        
         # Questionnaire metadata - Use Paragraph for text wrapping
         metadata_data = [
             ['Questionnaire Title:', Paragraph(questionnaire.title, styles['Normal'])],
             ['Vendor:', Paragraph(questionnaire.vendor.company_name, styles['Normal'])],
+            ['Project:', project_display],
+            ['Assessment Type:', type_display],
+            ['Assessment Scope:', scope_display],
             ['Status:', questionnaire.get_status_display()],
             ['Completion:', f"{int(questionnaire.completion_percentage)}%"],
             ['Sent At:', questionnaire.sent_at.strftime('%Y-%m-%d %H:%M:%S') if questionnaire.sent_at else 'N/A'],
@@ -583,4 +595,127 @@ class QuestionnaireReportService:
         doc.build(elements)
         buffer.seek(0)
         
+        return buffer
+
+    @staticmethod
+    def generate_excel_report(questionnaire_id: int) -> BytesIO:
+        """Generate an Excel report for a completed questionnaire. Returns BytesIO with .xlsx."""
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+        from openpyxl.utils import get_column_letter
+
+        questionnaire = Questionnaire.objects.select_related(
+            'vendor', 'project'
+        ).prefetch_related(
+            'questions__question',
+            'responses__question'
+        ).get(id=questionnaire_id)
+        if questionnaire.status != 'completed' or questionnaire.completion_percentage < 100:
+            raise ValueError('Report can only be generated for completed questionnaires (100% completion).')
+
+        wb = Workbook()
+        ws_overview = wb.active
+        ws_overview.title = "Overview"
+        project_display = (questionnaire.project.name if questionnaire.project else questionnaire.project_name) or 'N/A'
+        type_display = questionnaire.get_assessment_type_display() if questionnaire.assessment_type else 'N/A'
+        scope_codes = questionnaire.assessment_scope or []
+        scope_labels = [dict(Questionnaire.ASSESSMENT_SCOPE_CHOICES).get(c, c) for c in scope_codes]
+        scope_display = ', '.join(scope_labels) if scope_labels else 'N/A'
+        overview_data = [
+            ['Questionnaire Title', questionnaire.title],
+            ['Vendor', questionnaire.vendor.company_name],
+            ['Project', project_display],
+            ['Assessment Type', type_display],
+            ['Assessment Scope', scope_display],
+            ['Status', questionnaire.get_status_display()],
+            ['Completion', f"{int(questionnaire.completion_percentage)}%"],
+            ['Sent At', questionnaire.sent_at.strftime('%Y-%m-%d %H:%M:%S') if questionnaire.sent_at else 'N/A'],
+            ['Completed At', questionnaire.completed_at.strftime('%Y-%m-%d %H:%M:%S') if questionnaire.completed_at else 'N/A'],
+            ['Deadline', questionnaire.deadline.strftime('%Y-%m-%d %H:%M:%S') if questionnaire.deadline else 'No deadline'],
+            ['Generated At', datetime.now().strftime('%Y-%m-%d %H:%M:%S')],
+        ]
+        for r, (k, v) in enumerate(overview_data, 1):
+            ws_overview.cell(row=r, column=1, value=k)
+            ws_overview.cell(row=r, column=2, value=v)
+        ws_overview.column_dimensions['A'].width = 22
+        ws_overview.column_dimensions['B'].width = 50
+
+        questions = questionnaire.questions.all().order_by('order', 'id')
+        responses_map = {r.question_id: r for r in questionnaire.responses.all()}
+        total_q = questions.count()
+        answered = len([q for q in questions if responses_map.get(q.id) and responses_map[q.id].answer])
+        ws_summary = wb.create_sheet("Summary")
+        ws_summary.append(['Metric', 'Count'])
+        ws_summary.append(['Total Questions', total_q])
+        ws_summary.append(['Answered', answered])
+        ws_summary.append(['Unanswered', total_q - answered])
+        ws_summary.append(['Completion %', int(questionnaire.completion_percentage)])
+
+        ws_qa = wb.create_sheet("Questions & Answers")
+        ws_qa.append(['#', 'Question Text', 'Question Type', 'Answer', 'Evidence', 'Notes', 'Answered At'])
+        header_fill = PatternFill(start_color='00C8FF', end_color='00C8FF', fill_type='solid')
+        for c in range(1, 8):
+            ws_qa.cell(row=1, column=c).fill = header_fill
+            ws_qa.cell(row=1, column=c).font = Font(bold=True)
+        for idx, qq in enumerate(questions, 1):
+            q = qq.question
+            resp = responses_map.get(qq.id)
+            answer = resp.answer if resp and resp.answer else ''
+            evidence = resp.evidence if resp and resp.evidence else ''
+            notes = resp.notes if resp and resp.notes else ''
+            answered_at = resp.created_at.strftime('%Y-%m-%d %H:%M:%S') if resp and resp.created_at else ''
+            ws_qa.append([idx, q.question_text or '', q.get_question_type_display(), answer, evidence, notes, answered_at])
+        ws_qa.column_dimensions['A'].width = 6
+        ws_qa.column_dimensions['B'].width = 45
+        ws_qa.column_dimensions['C'].width = 14
+        ws_qa.column_dimensions['D'].width = 20
+        ws_qa.column_dimensions['E'].width = 25
+        ws_qa.column_dimensions['F'].width = 25
+        ws_qa.column_dimensions['G'].width = 18
+
+        out = BytesIO()
+        wb.save(out)
+        out.seek(0)
+        return out
+
+    @staticmethod
+    def generate_declined_excel_report(questionnaire_id: int) -> BytesIO:
+        """Generate Excel report for a declined questionnaire. Returns BytesIO with .xlsx."""
+        from openpyxl import Workbook
+
+        questionnaire = Questionnaire.objects.select_related('vendor').get(id=questionnaire_id)
+        if questionnaire.status != 'declined':
+            raise ValueError('Report can only be generated for declined questionnaires.')
+        primary_poc = questionnaire.vendor.pocs.filter(is_primary=True, is_active=True).first()
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Declined Report"
+        ws.append(['Questionnaire Information', ''])
+        ws.append(['Questionnaire Title', questionnaire.title])
+        ws.append(['Vendor', questionnaire.vendor.company_name])
+        ws.append(['Status', questionnaire.get_status_display()])
+        ws.append(['Sent At', questionnaire.sent_at.strftime('%Y-%m-%d %H:%M:%S') if questionnaire.sent_at else 'N/A'])
+        ws.append(['Deadline', questionnaire.deadline.strftime('%Y-%m-%d') if questionnaire.deadline else 'Not specified'])
+        ws.append([''])
+        ws.append(['Decline Information', ''])
+        ws.append(['Status', 'Declined'])
+        ws.append(['Reason', 'Vendor declined security scan consent'])
+        if questionnaire.updated_at:
+            ws.append(['Declined At', questionnaire.updated_at.strftime('%Y-%m-%d %H:%M:%S')])
+        ws.append([''])
+        ws.append(['Vendor Contact', ''])
+        if primary_poc:
+            ws.append(['Contact Name', primary_poc.name])
+            ws.append(['Email', primary_poc.email])
+            ws.append(['Phone', primary_poc.phone or 'N/A'])
+        else:
+            ws.append(['Contact Name', questionnaire.vendor.contact_person_name or 'N/A'])
+            ws.append(['Email', questionnaire.vendor.contact_person_email or 'N/A'])
+        ws.column_dimensions['A'].width = 24
+        ws.column_dimensions['B'].width = 50
+
+        buffer = BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
         return buffer

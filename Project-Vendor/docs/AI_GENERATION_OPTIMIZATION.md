@@ -16,7 +16,7 @@
 
 - **Gunicorn Timeout:** 240 seconds
 - **Ollama Timeout:** 180 seconds  
-- **Questions Generated:** 7
+- **Questions Generated:** 5
 - **Reference Examples:** 3
 - **Token Limit:** 1000
 

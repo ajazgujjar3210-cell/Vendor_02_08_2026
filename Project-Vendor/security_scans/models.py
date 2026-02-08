@@ -15,6 +15,7 @@ class SecurityScan(models.Model):
         ('quick', 'Quick Scan'),
         ('standard', 'Standard Scan'),
         ('deep', 'Deep Scan'),
+        ('asset_discovery', 'Asset Discovery Scan'),
     ]
     
     STATUS_CHOICES = [

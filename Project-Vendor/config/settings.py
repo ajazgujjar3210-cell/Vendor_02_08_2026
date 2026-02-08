@@ -2,6 +2,7 @@
 Django settings for Vendor Assessment Platform project.
 """
 import os
+import sys
 from pathlib import Path
 from datetime import timedelta
 import dj_database_url
@@ -16,14 +17,14 @@ SECRET_KEY = config('SECRET_KEY', default='django-insecure-change-this-in-produc
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config('DEBUG', default=True, cast=bool)
 
-# ALLOWED_HOSTS - Add all domains that should be allowed to access the application
-# Default includes localhost, server IP, and common production domains
-ALLOWED_HOSTS = config(
-    'ALLOWED_HOSTS', 
-    default='localhost,127.0.0.1,203.175.74.37,cxoc-vendor.com,www.cxoc-vendor.com,gavemx.com'
-).split(',')
-# Strip whitespace from each host
-ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS]
+# ALLOWED_HOSTS - domains allowed to access the app
+# Default covers localhost, loopback, and the LAN IP hitting the dev server.
+# ALLOWED_HOSTS = config( 'ALLOWED_HOSTS', default='*' ).split(',')
+# ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS if host.strip()]
+# If wildcard is present (or list ends up empty), allow all hosts.
+ALLOWED_HOSTS = ['*']
+if not ALLOWED_HOSTS or '*' in ALLOWED_HOSTS:
+    ALLOWED_HOSTS = ['*']
 
 # Application definition
 INSTALLED_APPS = [
@@ -54,6 +55,7 @@ INSTALLED_APPS = [
     'assessments',
     'security_scans',
     'ai_chatbot',
+    'audit_logs',
 ]
 
 MIDDLEWARE = [
@@ -197,7 +199,7 @@ REST_FRAMEWORK = {
 
 # JWT Settings
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),  # Increased from 15 to 60 minutes for testing
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
@@ -229,32 +231,65 @@ EMAIL_ASYNC_SEND = config('EMAIL_ASYNC_SEND', default=False, cast=bool)
 MFA_ENABLED = config('MFA_ENABLED', default=True, cast=bool)
 
 # Redis Configuration for Caching
+# On Windows, always use localhost even with Docker (Docker containers are accessible via localhost)
 USE_DOCKER_REDIS = config('USE_DOCKER_REDIS', default=False, cast=bool)
-REDIS_HOST = 'redis' if USE_DOCKER_REDIS else 'localhost'
+if sys.platform == 'win32':
+    # Windows: Docker containers are accessible via localhost
+    REDIS_HOST = 'localhost'
+else:
+    # Linux: Use 'redis' hostname if using Docker, otherwise 'localhost'
+    REDIS_HOST = 'redis' if USE_DOCKER_REDIS else 'localhost'
 REDIS_PORT = config('REDIS_PORT', default=6379, cast=int)
 REDIS_DB = config('REDIS_DB', default=0, cast=int)
 
-# Cache Configuration - Use Redis for caching
-CACHES = {
-    'default': {
-        'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': f'redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}',
-        'OPTIONS': {
-            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-            'SOCKET_CONNECT_TIMEOUT': 5,
-            'SOCKET_TIMEOUT': 5,
-            'CONNECTION_POOL_KWARGS': {
-                'max_connections': 50,
-                'retry_on_timeout': True,
+# Cache Configuration - Use Redis for caching with fallback to local memory
+import redis
+from django.core.cache.backends.locmem import LocMemCache
+
+# Test Redis connection
+REDIS_AVAILABLE = False
+try:
+    redis_client = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB, socket_connect_timeout=2)
+    redis_client.ping()
+    REDIS_AVAILABLE = True
+except:
+    REDIS_AVAILABLE = False
+
+if REDIS_AVAILABLE:
+    # Use Redis cache
+    CACHES = {
+        'default': {
+            'BACKEND': 'django_redis.cache.RedisCache',
+            'LOCATION': f'redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}',
+            'OPTIONS': {
+                'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+                'SOCKET_CONNECT_TIMEOUT': 5,
+                'SOCKET_TIMEOUT': 5,
+                'CONNECTION_POOL_KWARGS': {
+                    'max_connections': 50,
+                    'retry_on_timeout': True,
+                },
+                'COMPRESSOR': 'django_redis.compressors.zlib.ZlibCompressor',
+                'IGNORE_EXCEPTIONS': False,  # Fail fast if Redis has issues
             },
-            'COMPRESSOR': 'django_redis.compressors.zlib.ZlibCompressor',
-            'IGNORE_EXCEPTIONS': True,  # Don't crash if Redis is unavailable
-        },
-        'KEY_PREFIX': 'vendor_assessment',
-        'TIMEOUT': 300,  # Default cache timeout: 5 minutes
-        'VERSION': 1,
+            'KEY_PREFIX': 'vendor_assessment',
+            'TIMEOUT': 300,  # Default cache timeout: 5 minutes
+            'VERSION': 1,
+        }
     }
-}
+else:
+    # Fallback to local memory cache if Redis is not available
+    # Note: This is per-process, so won't work across multiple workers
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'vendor-assessment-cache',
+            'TIMEOUT': 300,
+            'OPTIONS': {
+                'MAX_ENTRIES': 1000
+            }
+        }
+    }
 
 # Celery Configuration
 # Use different Redis DB for Celery (DB 1) vs Cache (DB 0)
@@ -303,13 +338,17 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'questionnaires.tasks.send_deadline_reminders',
         'schedule': crontab(hour=9, minute=0),  # Run daily at 9:00 AM
     },
+    'check-reassessment-due': {
+        'task': 'assessments.tasks.check_reassessment_due',
+        'schedule': crontab(hour=9, minute=0),  # Run daily at 9:00 AM
+    },
 }
 
 # Django Channels Configuration (removed - WebSocket support disabled)
 # ASGI_APPLICATION = 'config.asgi.application'
 
 # Windows compatibility: Use 'solo' pool on Windows (prefork doesn't work on Windows)
-import sys
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True  # Retry connection on startup
 if sys.platform == 'win32':
     CELERY_WORKER_POOL = 'solo'  # Single process pool for Windows
     CELERY_WORKER_CONCURRENCY = 1  # Single worker on Windows
@@ -317,8 +356,31 @@ else:
     CELERY_WORKER_POOL = 'prefork'  # Use prefork on Linux/Mac
 
 # CORS settings
-CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='http://localhost:8000').split(',')
+# In development, allow all localhost origins for easier development
+if DEBUG:
+    CORS_ALLOWED_ORIGINS = [
+        'http://localhost:8000',
+        'http://127.0.0.1:8000',
+        'http://localhost:3000',  # In case you add a separate frontend dev server
+        'http://127.0.0.1:3000',
+    ]
+    CORS_ALLOW_ALL_ORIGINS = False  # Still restrict to known origins
+else:
+    # Production: Use configured origins
+    cors_origins = config('CORS_ALLOWED_ORIGINS', default='http://localhost:8000').split(',')
+    CORS_ALLOWED_ORIGINS = [origin.strip() for origin in cors_origins]
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
 
 # Security settings (for production)
 if not DEBUG:

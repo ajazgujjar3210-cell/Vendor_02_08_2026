@@ -45,17 +45,24 @@ class VendorViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(organization=self.request.user.organization)
         
         # OPTIMIZED: Add select_related and prefetch_related to avoid N+1 queries
-        queryset = queryset.select_related('organization', 'created_by').prefetch_related('pocs')
+        queryset = queryset.select_related('organization', 'created_by').prefetch_related('pocs', 'projects_m2m')
         
         # Search filter
         search = self.request.query_params.get('search', None)
         if search:
             queryset = queryset.filter(company_name__icontains=search)
         
-        # Status filter
+        # Status filter (vendor.status or assessment approval_status for approved/rejected)
         status_filter = self.request.query_params.get('status', None)
         if status_filter:
-            queryset = queryset.filter(status=status_filter)
+            if status_filter == 'approved':
+                queryset = queryset.filter(
+                    assessments__approval_status__in=['approved', 'approved_with_controls']
+                ).distinct()
+            elif status_filter == 'rejected':
+                queryset = queryset.filter(assessments__approval_status='rejected').distinct()
+            else:
+                queryset = queryset.filter(status=status_filter)
         
         # Risk level filter
         risk_level = self.request.query_params.get('risk_level', None)
@@ -78,6 +85,20 @@ class VendorViewSet(viewsets.ModelViewSet):
         
         try:
             vendor = VendorService.create_vendor(serializer.validated_data, request.user)
+            
+            # Log vendor creation
+            try:
+                from audit_logs.services.audit_service import AuditService
+                AuditService.log_action(
+                    action_type='vendor_create',
+                    user=request.user,
+                    request=request,
+                    obj=vendor,
+                    description=f"{request.user.get_full_name()} created vendor: {vendor.company_name}"
+                )
+            except Exception:
+                pass  # Don't break vendor creation if logging fails
+            
             response_serializer = VendorSerializer(vendor)
             return Response(response_serializer.data, status=status.HTTP_201_CREATED)
         except Exception as e:
@@ -94,11 +115,54 @@ class VendorViewSet(viewsets.ModelViewSet):
         """Update a vendor."""
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
+        
+        # Capture old values for change tracking
+        old_values = {
+            'company_name': instance.company_name,
+            'status': instance.status,
+            'risk_level': instance.risk_level,
+        }
+        
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         
         try:
             vendor = VendorService.update_vendor(instance.id, serializer.validated_data)
+            
+            # Capture new values
+            vendor.refresh_from_db()
+            new_values = {
+                'company_name': vendor.company_name,
+                'status': vendor.status,
+                'risk_level': vendor.risk_level,
+            }
+            
+            # Determine what changed
+            changed_fields = [
+                field for field in old_values.keys()
+                if old_values[field] != new_values[field]
+            ]
+            
+            # Log vendor update
+            try:
+                from audit_logs.services.audit_service import AuditService
+                changes = {
+                    'old': old_values,
+                    'new': new_values,
+                    'changed_fields': changed_fields
+                } if changed_fields else {}
+                
+                AuditService.log_action(
+                    action_type='vendor_update',
+                    user=request.user,
+                    request=request,
+                    obj=vendor,
+                    changes=changes,
+                    description=f"{request.user.get_full_name()} updated vendor: {vendor.company_name}"
+                )
+            except Exception:
+                pass  # Don't break vendor update if logging fails
+            
             response_serializer = VendorSerializer(vendor)
             return Response(response_serializer.data)
         except Exception as e:
@@ -119,6 +183,43 @@ class VendorViewSet(viewsets.ModelViewSet):
                 {'error': str(e)},
                 status=status.HTTP_400_BAD_REQUEST
             )
+    
+    @action(detail=True, methods=['get'])
+    def discovered_assets(self, request, pk=None):
+        """
+        Get aggregated discovered assets from all completed asset_discovery scans for this vendor.
+        
+        Returns:
+            List of unique discovered assets (domains/subdomains)
+        """
+        vendor = self.get_object()
+        
+        # Query all completed asset_discovery scans for this vendor
+        from security_scans.models import SecurityScan
+        
+        asset_discovery_scans = SecurityScan.objects.filter(
+            vendor=vendor,
+            scan_type='asset_discovery',
+            status='completed'
+        ).exclude(
+            scan_metadata__isnull=True
+        )
+        
+        # Aggregate discovered assets from all scans
+        all_assets = set()
+        for scan in asset_discovery_scans:
+            discovered_assets = scan.scan_metadata.get('discovered_assets', [])
+            if isinstance(discovered_assets, list):
+                all_assets.update(discovered_assets)
+        
+        # Return sorted unique list
+        return Response({
+            'vendor_id': vendor.id,
+            'vendor_name': vendor.company_name,
+            'discovered_assets': sorted(list(all_assets)),
+            'asset_count': len(all_assets),
+            'scan_count': asset_discovery_scans.count()
+        })
     
     def destroy(self, request, *args, **kwargs):
         """Delete a vendor and archive related security scans and questionnaires."""
@@ -160,6 +261,19 @@ class VendorViewSet(viewsets.ModelViewSet):
             archived_vendor_info=vendor_info,
             archived_at=timezone.now()
         )
+        
+        # Log vendor deletion before deleting
+        try:
+            from audit_logs.services.audit_service import AuditService
+            AuditService.log_action(
+                action_type='vendor_delete',
+                user=request.user,
+                request=request,
+                obj=vendor,
+                description=f"{request.user.get_full_name()} deleted vendor: {vendor.company_name}"
+            )
+        except Exception:
+            pass  # Don't break vendor deletion if logging fails
         
         # Now delete the vendor (related objects won't be deleted because vendor is already None)
         return super().destroy(request, *args, **kwargs)
@@ -211,6 +325,20 @@ class VendorPOCViewSet(viewsets.ModelViewSet):
         try:
             poc = POCService.create_poc(vendor_id, serializer.validated_data)
             logger.info(f"Successfully created POC {poc.id} for vendor {vendor_id}")
+            
+            # Log POC creation
+            try:
+                from audit_logs.services.audit_service import AuditService
+                AuditService.log_action(
+                    action_type='poc_create',
+                    user=request.user,
+                    request=request,
+                    obj=poc,
+                    description=f"{request.user.get_full_name()} created POC: {poc.name}"
+                )
+            except Exception:
+                pass  # Don't break POC creation if logging fails
+            
             response_serializer = VendorPOCSerializer(poc)
             return Response(response_serializer.data, status=status.HTTP_201_CREATED)
         except Exception as e:
@@ -235,6 +363,20 @@ class VendorPOCViewSet(viewsets.ModelViewSet):
         try:
             poc = POCService.update_poc(instance.id, serializer.validated_data)
             logger.info(f"Successfully updated POC {poc.id}")
+            
+            # Log POC update
+            try:
+                from audit_logs.services.audit_service import AuditService
+                AuditService.log_action(
+                    action_type='poc_update',
+                    user=request.user,
+                    request=request,
+                    obj=poc,
+                    description=f"{request.user.get_full_name()} updated POC: {poc.name}"
+                )
+            except Exception:
+                pass  # Don't break POC update if logging fails
+            
             response_serializer = VendorPOCSerializer(poc)
             return Response(response_serializer.data)
         except Exception as e:
@@ -255,6 +397,21 @@ class VendorPOCViewSet(viewsets.ModelViewSet):
         logger.info(f"VendorPOCViewSet.destroy called - POC ID: {poc_id}, vendor_id: {vendor_id}, path: {request.path}")
         
         try:
+            poc_name = instance.name  # Store name before deletion
+            
+            # Log POC deletion
+            try:
+                from audit_logs.services.audit_service import AuditService
+                AuditService.log_action(
+                    action_type='poc_delete',
+                    user=request.user,
+                    request=request,
+                    obj=instance,
+                    description=f"{request.user.get_full_name()} deleted POC: {poc_name}"
+                )
+            except Exception:
+                pass  # Don't break POC deletion if logging fails
+            
             instance.delete()
             logger.info(f"Successfully deleted POC {poc_id} for vendor {vendor_id}")
             return Response(status=status.HTTP_204_NO_CONTENT)
@@ -446,11 +603,9 @@ class VendorProjectNamesView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
         
-        # Get unique project names from project_name field (excluding empty strings)
+        # Get unique project names (strings) for backward compat
         project_names_from_field = queryset.values_list('project_name', flat=True).distinct()
         project_names_from_field = [name for name in project_names_from_field if name and name.strip()]
-        
-        # Get unique project names from projects JSONField
         project_names_from_json = set()
         vendors_with_projects = queryset.exclude(projects__isnull=True).exclude(projects=[])
         for vendor in vendors_with_projects:
@@ -458,13 +613,23 @@ class VendorProjectNamesView(APIView):
                 for project in vendor.projects:
                     if project and isinstance(project, str) and project.strip():
                         project_names_from_json.add(project.strip())
-        
-        # Combine both sources and get unique values
         all_project_names = set(project_names_from_field) | project_names_from_json
         project_names = sorted(list(all_project_names))
         
+        # Get Project objects (id, name): org-wide or filtered by vendor_id
+        from assessments.models import Project
+        org = request.user.organization if request.user.role != 'super_admin' else None
+        if org:
+            projects_qs = Project.objects.filter(organization=org).order_by('name')
+            if vendor_id:
+                projects_qs = projects_qs.filter(vendors__id=vendor_id).distinct()
+            projects_list = [{'id': p.id, 'name': p.name} for p in projects_qs]
+        else:
+            projects_list = []
+        
         return Response({
-            'project_names': project_names
+            'project_names': project_names,
+            'projects': projects_list
         })
 
 

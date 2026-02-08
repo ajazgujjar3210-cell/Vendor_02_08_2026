@@ -44,6 +44,7 @@ class DashboardStatsView(APIView):
             vendors_qs = Vendor.objects.select_related('organization', 'created_by')
             assessments_qs = Assessment.objects.select_related('vendor', 'questionnaire', 'reviewer')
             questionnaires_qs = Questionnaire.objects.filter(is_archived=False).select_related('vendor', 'vendor__organization')
+            scans_qs = SecurityScan.objects.all()
         else:
             vendors_qs = Vendor.objects.filter(organization=request.user.organization).select_related('organization', 'created_by')
             assessments_qs = Assessment.objects.filter(
@@ -53,37 +54,26 @@ class DashboardStatsView(APIView):
                 is_archived=False,
                 vendor__organization=request.user.organization
             ).select_related('vendor', 'vendor__organization')
+            scans_qs = SecurityScan.objects.filter(
+                vendor__organization=request.user.organization
+            )
         
-        total_vendors = vendors_qs.count()
-        
-        # Count pending assessments - exclude completed ones
-        # Pending assessments are: submitted, in_review, pending_clarification
-        # But NOT completed
-        # Also exclude assessments where the questionnaire is already completed
-        pending_assessments = assessments_qs.exclude(
-            status='completed'
-        ).exclude(
-            questionnaire__status='completed'
-        ).filter(
-            status__in=['submitted', 'in_review', 'pending_clarification']
-        ).count()
-        
-        # Count in_progress questionnaires and add to pending assessments
-        # Simple: count all in_progress questionnaires
-        in_progress_questionnaires = questionnaires_qs.filter(
-            status='in_progress',
+        # Count unique vendors by company_name to avoid counting same vendor with different projects
+        total_vendors = vendors_qs.values('company_name').distinct().count()
+        # Pending = questionnaires jo sent / in_progress / expired hain (in_progress bhi count — Assessment tab hi banta hai jab 100% complete)
+        pending_assessments = questionnaires_qs.filter(
+            status__in=['sent', 'in_progress', 'expired'],
             vendor__isnull=False
-        ).exclude(
-            assessment__status='completed'  # Exclude if assessment is already completed
-        ).distinct().count()
+        ).count()
+        # Completed = questionnaire page par jo complete dikh rahe hain (Questionnaire status completed)
+        completed_assessments = assessments_qs.filter(questionnaire__status='completed').count()
+        # Total = Pending + Completed (consistent)
+        total_assessments = pending_assessments + completed_assessments
         
-        # Total pending = pending assessments + in_progress questionnaires
-        pending_assessments = pending_assessments + in_progress_questionnaires
-        
-        # Count completed questionnaires for completed assessments
-        completed_questionnaires = questionnaires_qs.filter(
-            status='completed'
-        ).distinct().count()
+        # Calculate completion rate; avoid division by zero
+        completion_rate = 0.0
+        if total_assessments > 0:
+            completion_rate = round((completed_assessments / total_assessments) * 100, 1)
         
         # Count expired questionnaires for overdue assessments
         now = timezone.now()
@@ -108,19 +98,79 @@ class DashboardStatsView(APIView):
             vendor__assessment_deadline__lt=now
         ).count()
         
-        # Total completed = completed assessments + completed questionnaires
-        completed_assessments = assessments_qs.filter(
-            status='completed'
-        ).count() + completed_questionnaires
-        
         # Total overdue = overdue assessments + expired questionnaires (excluding in_progress)
         overdue_assessments = overdue_assessments_count + total_expired_questionnaires
         
+        # Calculate growth percentages (current month vs last month)
+        # Get organization creation date to determine if it's a new org
+        org_created_at = None
+        if request.user.organization:
+            org_created_at = request.user.organization.created_at
+        elif request.user.role != 'super_admin':
+            # For non-super-admin users, try to get org from first vendor
+            first_vendor = vendors_qs.first()
+            if first_vendor:
+                org_created_at = first_vendor.organization.created_at
+        
+        # Calculate date ranges for current and previous month
+        current_month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # Calculate last month start - handle year boundaries
+        if current_month_start.month == 1:
+            last_month_start = current_month_start.replace(year=current_month_start.year - 1, month=12, day=1)
+        else:
+            last_month_start = current_month_start.replace(month=current_month_start.month - 1, day=1)
+        
+        # Calculate if organization is new (less than 1 month old)
+        is_new_org = False
+        if org_created_at:
+            is_new_org = (now - org_created_at).days < 30
+        
+        def calculate_growth(current_count, previous_count):
+            """Calculate growth percentage."""
+            if is_new_org or previous_count == 0:
+                # For new organizations or when there's no previous data, return 0
+                return 0.0
+            if current_count == 0:
+                return 0.0
+            growth = ((current_count - previous_count) / previous_count) * 100
+            return round(growth, 1)
+        
+        # Calculate current month counts
+        # Count unique vendors by company_name for current month
+        current_vendors = vendors_qs.filter(created_at__gte=current_month_start).values('company_name').distinct().count()
+        current_assessments = assessments_qs.filter(created_at__gte=current_month_start).count()
+        current_scans = scans_qs.filter(created_at__gte=current_month_start).count()
+        
+        # Calculate previous month counts
+        # Count unique vendors by company_name for previous month
+        previous_vendors = vendors_qs.filter(
+            created_at__gte=last_month_start,
+            created_at__lt=current_month_start
+        ).values('company_name').distinct().count()
+        previous_assessments = assessments_qs.filter(
+            created_at__gte=last_month_start,
+            created_at__lt=current_month_start
+        ).count()
+        previous_scans = scans_qs.filter(
+            created_at__gte=last_month_start,
+            created_at__lt=current_month_start
+        ).count()
+        
+        # Calculate growth percentages
+        vendors_growth = calculate_growth(current_vendors, previous_vendors)
+        assessments_growth = calculate_growth(current_assessments, previous_assessments)
+        scans_growth = calculate_growth(current_scans, previous_scans)
+        
         return {
             'total_vendors': total_vendors,
+            'total_assessments': total_assessments,
             'pending_assessments': pending_assessments,
             'completed_assessments': completed_assessments,
             'overdue_assessments': overdue_assessments,
+            'completion_rate': completion_rate,
+            'vendors_growth': vendors_growth,
+            'assessments_growth': assessments_growth,
+            'scans_growth': scans_growth,
         }
 
 
@@ -314,6 +364,49 @@ class RecentVendorsView(APIView):
         
         serializer = VendorSerializer(recent_vendors, many=True)
         return Response(serializer.data)
+
+
+class RecentApprovedRejectedView(APIView):
+    """Get 5 most recent approved and 5 most recent rejected assessments for dashboard."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Return recent_approved (5) and recent_rejected (5)."""
+        if request.user.role == 'super_admin':
+            assessments_qs = Assessment.objects.select_related(
+                'vendor', 'questionnaire', 'questionnaire__project'
+            )
+        else:
+            assessments_qs = Assessment.objects.filter(
+                vendor__organization=request.user.organization
+            ).select_related('vendor', 'questionnaire', 'questionnaire__project')
+
+        approved_qs = assessments_qs.filter(
+            approval_status__in=['approved', 'approved_with_controls']
+        ).order_by('-approved_at', '-reviewed_at')[:5]
+        rejected_qs = assessments_qs.filter(
+            approval_status='rejected'
+        ).order_by('-reviewed_at')[:5]
+
+        def to_item(a):
+            project_name = ''
+            if a.questionnaire.project:
+                project_name = a.questionnaire.project.name
+            elif getattr(a.questionnaire, 'project_name', None):
+                project_name = a.questionnaire.project_name or ''
+            return {
+                'id': a.id,
+                'vendor_name': a.vendor.company_name,
+                'assessment_title': a.questionnaire.title,
+                'project_name': project_name,
+                'date': (a.approved_at or a.reviewed_at).isoformat() if (a.approved_at or a.reviewed_at) else a.updated_at.isoformat(),
+                'approval_status': a.approval_status,
+            }
+
+        return Response({
+            'recent_approved': [to_item(a) for a in approved_qs],
+            'recent_rejected': [to_item(a) for a in rejected_qs],
+        })
 
 
 class NotificationsView(APIView):

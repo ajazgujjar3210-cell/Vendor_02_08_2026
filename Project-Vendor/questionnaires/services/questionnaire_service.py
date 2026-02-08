@@ -46,16 +46,41 @@ class QuestionnaireService:
         except Vendor.DoesNotExist:
             raise NotFoundError(f'Vendor with id {vendor_id} not found.')
         
+        # Resolve project: prefer project_id, else create/resolve from project_name (backward compat)
+        project = None
+        project_name_value = data.get('project_name', '') or ''
+        project_id = data.get('project_id')
+        if project_id and vendor.organization_id:
+            from assessments.models import Project
+            try:
+                project = Project.objects.get(id=project_id, organization=vendor.organization)
+            except Project.DoesNotExist:
+                pass
+        if project is None and project_name_value and vendor.organization_id:
+            from assessments.models import Project
+            project, _ = Project.objects.get_or_create(
+                organization=vendor.organization,
+                name=project_name_value.strip(),
+                defaults={'description': ''}
+            )
+        if project:
+            project_name_value = project.name
+        
         # Generate access token
         access_token = QuestionnaireService.generate_access_token()
+        contact_email = (data.get('contact_email') or '').strip() or None
         
         questionnaire = Questionnaire.objects.create(
             vendor=vendor,
             title=data['title'],
-            project_name=data.get('project_name', ''),
+            project=project,
+            project_name=project_name_value,
             description=data.get('description', ''),
+            assessment_type=data.get('assessment_type', '') or '',
+            assessment_scope=data.get('assessment_scope', []) or [],
             access_token=access_token,
             deadline=data.get('deadline'),
+            contact_email=contact_email,
             status='draft'
         )
         
@@ -116,7 +141,8 @@ class QuestionnaireService:
                     questionnaire_title=questionnaire.title,
                     access_token=questionnaire.access_token,
                     deadline=questionnaire.deadline.strftime('%Y-%m-%d') if questionnaire.deadline else None,
-                    organization_name=organization_name
+                    organization_name=organization_name,
+                    contact_email=questionnaire.contact_email
                 )
             except Exception as e:
                 error_msg = str(e)
@@ -146,6 +172,75 @@ class QuestionnaireService:
         questionnaire.save()
         
         return questionnaire
+    
+    @staticmethod
+    def send_reminder(questionnaire_id: int, escalation: bool = False) -> Dict[str, Any]:
+        """
+        Send manual deadline reminder to vendor POCs.
+        
+        Args:
+            questionnaire_id: Questionnaire ID
+            escalation: If True, use days_remaining=1 (urgent tone)
+            
+        Returns:
+            dict with sent_count and message
+        """
+        try:
+            questionnaire = Questionnaire.objects.select_related('vendor').get(id=questionnaire_id)
+        except Questionnaire.DoesNotExist:
+            raise NotFoundError(f'Questionnaire with id {questionnaire_id} not found.')
+        
+        if questionnaire.status not in ['sent', 'in_progress']:
+            raise ValidationError('Reminder can only be sent for questionnaires that are sent or in progress.')
+        
+        if questionnaire.status == 'completed':
+            raise ValidationError('Cannot send reminder for a completed questionnaire.')
+        
+        if not questionnaire.deadline:
+            raise ValidationError('Questionnaire has no deadline.')
+        
+        if not questionnaire.vendor:
+            raise ValidationError('Questionnaire has no vendor.')
+        
+        active_pocs = questionnaire.vendor.pocs.filter(is_active=True)
+        if not active_pocs.exists():
+            raise ValidationError('Vendor has no active POCs.')
+        
+        if escalation:
+            days_remaining = 1
+        else:
+            now_date = timezone.now().date()
+            deadline_date = questionnaire.deadline.date() if questionnaire.deadline else now_date
+            delta_days = (deadline_date - now_date).days
+            days_remaining = max(1, delta_days) if delta_days > 0 else 1  # Overdue or today -> show 1 day
+        
+        deadline_str = questionnaire.deadline.strftime('%Y-%m-%d %H:%M') if questionnaire.deadline else 'Not specified'
+        sent_count = 0
+        for poc in active_pocs:
+            try:
+                EmailService.send_deadline_reminder(
+                    vendor_email=poc.email,
+                    vendor_name=poc.name,
+                    questionnaire_title=questionnaire.title,
+                    access_token=questionnaire.access_token,
+                    deadline=deadline_str,
+                    days_remaining=days_remaining,
+                    contact_email=questionnaire.contact_email
+                )
+                sent_count += 1
+            except Exception as e:
+                logger.warning(f"Failed to send manual reminder to {poc.email}: {e}")
+        
+        if not questionnaire.reminders_sent:
+            questionnaire.reminders_sent = {}
+        key = 'manual_escalation' if escalation else 'manual'
+        questionnaire.reminders_sent[key] = timezone.now().date().isoformat()
+        questionnaire.save(update_fields=['reminders_sent'])
+        
+        return {
+            'sent_count': sent_count,
+            'message': f'Reminder sent to {sent_count} recipient(s).'
+        }
     
     @staticmethod
     @transaction.atomic

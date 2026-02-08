@@ -1,5 +1,5 @@
 """
-NMAP scanner implementation with multi-phase scanning.
+Network scanner implementation with multi-phase scanning.
 """
 import nmap
 from typing import List, Dict, Any, Optional, Callable
@@ -16,20 +16,20 @@ except ImportError:
 
 
 class NMAPScanner:
-    """NMAP scanner for network security scanning with multi-phase support."""
+    """Network scanner with multi-phase support."""
     
     def __init__(self):
-        """Initialize NMAP scanner."""
+        """Initialize network scanner."""
         try:
             self.nm = nmap.PortScanner()
         except Exception as e:
-            logger.error(f"Failed to initialize NMAP scanner: {str(e)}")
+            logger.error(f"Failed to initialize network scanner: {str(e)}")
             self.nm = None
     
     def scan(self, target: str, quick: bool = False, deep: bool = False, 
              progress_callback: Optional[Callable] = None, scan_id: Optional[int] = None) -> List[Dict[str, Any]]:
         """
-        Perform comprehensive NMAP scan with multiple phases.
+        Perform comprehensive network scan with multiple phases.
         
         Args:
             target: Target host or IP address
@@ -46,31 +46,31 @@ class NMAPScanner:
         findings = []
         
         try:
-            # Phase 1: Host Discovery
+            # Phase 1: Host Discovery (progress 90-99% for port/service detection phase; 100% only when scan is completed)
             if scan_id and SCAN_SERVICE_AVAILABLE:
-                ScanService.update_progress(scan_id, 5, 'Discovering hosts', f'Discovering hosts for {target}...', 'nmap_scan', 'info')
+                ScanService.update_progress(scan_id, 90, 'Discovering hosts', f'Discovering hosts for {target}...', 'nmap_scan', 'info')
             elif progress_callback:
                 progress_callback('Discovering hosts...')
             
             if quick:
                 # Quick scan: Host discovery + fast port scan
                 if scan_id and SCAN_SERVICE_AVAILABLE:
-                    ScanService.update_progress(scan_id, 10, 'Running quick port scan', f'Scanning top 1000 ports on {target}...', 'nmap_scan', 'info')
+                    ScanService.update_progress(scan_id, 91, 'Running quick port scan', f'Scanning top 1000 ports on {target}...', 'nmap_scan', 'info')
                 elif progress_callback:
                     progress_callback('Running quick port scan (top 1000 ports)...')
                 self.nm.scan(target, arguments='-F --top-ports 1000')
             else:
                 # Phase 2: Comprehensive Port Scan
                 if scan_id and SCAN_SERVICE_AVAILABLE:
-                    ScanService.update_progress(scan_id, 10, 'Running comprehensive port scan', f'Scanning all ports on {target}... This may take several minutes.', 'nmap_scan', 'info')
+                    ScanService.update_progress(scan_id, 91, 'Running comprehensive port scan', f'Scanning all ports on {target}... This may take several minutes.', 'nmap_scan', 'info')
                 elif progress_callback:
                     progress_callback('Running comprehensive port scan (all ports)...')
                 self.nm.scan(target, arguments='-p-')
             
-            # Phase 3: Service Version Detection
+            # Phase 3: Service Version Detection (90-99% range; 100% only when full scan is completed)
             if not quick:
                 if scan_id and SCAN_SERVICE_AVAILABLE:
-                    ScanService.update_progress(scan_id, 15, 'Detecting service versions', f'Detecting service versions on open ports...', 'nmap_scan', 'info')
+                    ScanService.update_progress(scan_id, 92, 'Detecting service versions', f'Detecting service versions on open ports...', 'nmap_scan', 'info')
                 elif progress_callback:
                     progress_callback('Detecting service versions...')
                 self.nm.scan(target, arguments='-sV')
@@ -78,39 +78,39 @@ class NMAPScanner:
             # Phase 4: OS Detection (deep scans only)
             if deep and not quick:
                 if scan_id and SCAN_SERVICE_AVAILABLE:
-                    ScanService.update_progress(scan_id, 20, 'Detecting operating system', 'Attempting OS fingerprinting...', 'nmap_scan', 'info')
+                    ScanService.update_progress(scan_id, 93, 'Detecting operating system', 'Attempting OS fingerprinting...', 'nmap_scan', 'info')
                 elif progress_callback:
                     progress_callback('Detecting operating system...')
                 try:
                     self.nm.scan(target, arguments='-O')
                     if scan_id and SCAN_SERVICE_AVAILABLE:
-                        ScanService.update_progress(scan_id, 22, 'OS detection completed', 'OS fingerprinting completed', 'nmap_scan', 'success')
+                        ScanService.update_progress(scan_id, 94, 'OS detection completed', 'OS fingerprinting completed', 'nmap_scan', 'success')
                 except Exception as e:
                     logger.warning(f"OS detection failed: {str(e)}")
                     if scan_id and SCAN_SERVICE_AVAILABLE:
-                        ScanService.update_progress(scan_id, 22, 'OS detection failed', 'OS detection failed (may require root privileges)', 'nmap_scan', 'warning')
+                        ScanService.update_progress(scan_id, 94, 'OS detection failed', 'OS detection failed (may require root privileges)', 'nmap_scan', 'warning')
                     elif progress_callback:
                         progress_callback('OS detection failed (may require root privileges)')
             
             # Phase 5: NSE Script Scanning (deep scans only)
             if deep and not quick:
                 if scan_id and SCAN_SERVICE_AVAILABLE:
-                    ScanService.update_progress(scan_id, 23, 'Running vulnerability scripts', 'Running NSE vulnerability detection scripts...', 'nmap_scan', 'info')
+                    ScanService.update_progress(scan_id, 95, 'Running vulnerability scripts', 'Running NSE vulnerability detection scripts...', 'nmap_scan', 'info')
                 elif progress_callback:
                     progress_callback('Running vulnerability scripts...')
                 try:
                     self.nm.scan(target, arguments='--script=vuln,default,safe')
                     if scan_id and SCAN_SERVICE_AVAILABLE:
-                        ScanService.update_progress(scan_id, 25, 'Vulnerability scripts completed', 'NSE script scanning completed', 'nmap_scan', 'success')
+                        ScanService.update_progress(scan_id, 96, 'Vulnerability scripts completed', 'NSE script scanning completed', 'nmap_scan', 'success')
                 except Exception as e:
                     logger.warning(f"NSE script scan failed: {str(e)}")
                     if scan_id and SCAN_SERVICE_AVAILABLE:
-                        ScanService.update_progress(scan_id, 25, 'Vulnerability scripts failed', f'NSE script scan failed: {str(e)}', 'nmap_scan', 'warning')
+                        ScanService.update_progress(scan_id, 96, 'Vulnerability scripts failed', f'NSE script scan failed: {str(e)}', 'nmap_scan', 'warning')
             
             # Phase 6: UDP Scanning (deep scans only, common ports)
             if deep and not quick:
                 if scan_id and SCAN_SERVICE_AVAILABLE:
-                    ScanService.update_progress(scan_id, 26, 'Scanning UDP ports', 'Scanning common UDP ports...', 'nmap_scan', 'info')
+                    ScanService.update_progress(scan_id, 97, 'Scanning UDP ports', 'Scanning common UDP ports...', 'nmap_scan', 'info')
                 elif progress_callback:
                     progress_callback('Scanning common UDP ports...')
                 try:
@@ -118,15 +118,15 @@ class NMAPScanner:
                     common_udp_ports = '53,67,68,69,123,161,162,389,636,1434,1900,4500,4789'
                     self.nm.scan(target, arguments=f'-sU -p {common_udp_ports}')
                     if scan_id and SCAN_SERVICE_AVAILABLE:
-                        ScanService.update_progress(scan_id, 28, 'UDP scan completed', 'UDP port scanning completed', 'nmap_scan', 'success')
+                        ScanService.update_progress(scan_id, 98, 'UDP scan completed', 'UDP port scanning completed', 'nmap_scan', 'success')
                 except Exception as e:
                     logger.warning(f"UDP scan failed: {str(e)}")
                     if scan_id and SCAN_SERVICE_AVAILABLE:
-                        ScanService.update_progress(scan_id, 28, 'UDP scan failed', f'UDP scan failed: {str(e)}', 'nmap_scan', 'warning')
+                        ScanService.update_progress(scan_id, 98, 'UDP scan failed', f'UDP scan failed: {str(e)}', 'nmap_scan', 'warning')
             
             # Process results
             if scan_id and SCAN_SERVICE_AVAILABLE:
-                ScanService.update_progress(scan_id, 30, 'Processing scan results', 'Analyzing scan results and identifying findings...', 'nmap_scan', 'info')
+                ScanService.update_progress(scan_id, 99, 'Processing scan results', 'Analyzing scan results and identifying findings...', 'nmap_scan', 'info')
             elif progress_callback:
                 progress_callback('Processing scan results...')
             
@@ -169,7 +169,7 @@ class NMAPScanner:
                             
                             if scan_id and SCAN_SERVICE_AVAILABLE:
                                 ScanService.update_progress(
-                                    scan_id, 30, 
+                                    scan_id, 99, 
                                     f'Found open port: {port}/{proto}', 
                                     f'Detected service: {service_desc} on port {port}/{proto}',
                                     'nmap_scan', 'success'
@@ -202,18 +202,19 @@ class NMAPScanner:
                             if progress_callback:
                                 progress_callback(f'Port {port}/{proto} is filtered')
             
+            # Port scanning complete - progress stays at 99%; 100% is set only when full scan is completed (complete_scan)
             if scan_id and SCAN_SERVICE_AVAILABLE:
-                ScanService.update_progress(scan_id, 35, 'NMAP scan completed', f'NMAP scan completed. Found {len(findings)} open ports', 'nmap_scan', 'success')
+                ScanService.update_progress(scan_id, 99, 'Network scan completed', f'Network scan completed. Found {len(findings)} open ports', 'nmap_scan', 'success')
             elif progress_callback:
-                progress_callback(f'NMAP scan completed. Found {len(findings)} open ports')
+                progress_callback(f'Network scan completed. Found {len(findings)} open ports')
             
         except Exception as e:
-            logger.error(f"NMAP scan failed: {str(e)}")
+            logger.error(f"Network scan failed: {str(e)}")
             if progress_callback:
                 progress_callback(f'Scan error: {str(e)}')
             findings.append({
                 'title': 'Scan Error',
-                'description': f'NMAP scan failed: {str(e)}',
+                'description': f'Network scan failed: {str(e)}',
                 'severity': 'info',
                 'evidence': str(e),
                 'scanner': 'nmap'
